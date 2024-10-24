@@ -1,0 +1,159 @@
+import os
+import sys
+# Libraries
+import os
+import numpy as np
+from abc import ABCMeta, abstractmethod
+from sklearn.model_selection import train_test_split
+from sklearn import datasets
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.linear_model import LogisticRegression, RidgeCV
+
+
+base_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../..")
+sys.path.append(base_dir)
+
+import numpy as np
+
+#
+from environment.base import Environment
+
+
+class Advertising(Environment):
+
+    def __init__(self, *args):
+        """IPW estimator
+
+        Attributes:
+            _clip (float):  clipping the propensities
+            _trim (float): remove propensities which are below the trim threshold
+
+        """
+        super(Advertising, self).__init__(*args)
+        self.name = name
+        self.mode = mode
+        self.dimension = 2
+        # self.n_samples = n_samples
+        self.start_mean = 2.0
+        self.start_std = sigma
+        self.start_sigma = np.sqrt(np.log(self.start_std**2 / self.start_mean**2 + 1))
+        self.start_mu = np.log(self.start_mean) - self.start_sigma**2 / 2
+        self.mus = [3, 1, 0.1]
+        self.potentials_sigma = 0.5
+        self.evaluation_offline = False
+        self.test_data = self.sample_data(10000, 0)
+        self.logging_scale = 0.3
+        self.parameter_scale = 1
+
+
+def get_X_y(self, n_samples):
+
+    return datasets.make_moons(
+        n_samples=n_samples, noise=0.05, random_state=self.random_seed
+    )
+
+def _get_potentials(self, y):
+    """
+    Args
+        y (np.array): group labels
+
+    """
+    n_samples = y.shape[0]
+    groups = [
+        self.rng.normal(loc=mu, scale=self.potentials_sigma, size=n_samples)
+        for mu in self.mus
+    ]
+    potentials = np.ones_like(y, dtype=np.float64)
+    for y_value, group in zip(np.unique(y), groups):
+        potentials[y == y_value] = group[y == y_value]
+
+    return np.abs(potentials)
+
+def generate_data(self, n_samples):
+    """Setup the experiments and creates the data"""
+    features, labels = self.get_X_y(n_samples)
+    potentials = self._get_potentials(labels)
+    actions = self.rng.lognormal(
+        mean=self.start_mu, sigma=self.start_sigma, size=n_samples
+    )
+    losses = self.get_losses_from_actions(potentials, actions)
+    propensities = self.logging_policy(actions, self.start_mu, self.start_sigma)
+    return actions, features, losses, propensities, potentials
+
+def sample_logging_actions(self, n_samples):
+    self.rng.lognormal(
+        mean=self.start_mu, sigma=self.start_sigma, size=n_samples
+    )
+
+@staticmethod
+def logging_policy(action, mu, sigma):
+    """Log-normal distribution PDF policy
+
+    Args:
+        action (np.array)
+        mu (np.array): parameter of log normal pdf
+        sigma (np.array): parameter of log normal pdf
+    """
+    return np.exp(-((np.log(action) - mu) ** 2) / (2 * sigma**2)) / (
+        action * sigma * np.sqrt(2 * np.pi)
+    )
+
+
+
+
+
+
+
+def get_logging_data(self, n_samples):
+    """_summary_
+
+    Args:
+        n_samples (_type_): _description_
+
+    Returns:
+        _type_: _description_
+    """
+
+    actions, contexts, losses, propensities, _ = self.generate_data(n_samples)
+    return actions, contexts, losses, propensities
+
+
+def sample_data(self, n_samples, index):
+    _, contexts, _, _, potentials = self.generate_data(n_samples)
+    return contexts, potentials
+
+
+@staticmethod
+def get_losses_from_actions(potentials, actions):
+    return -np.maximum(
+        np.where(
+            actions < potentials,
+            actions / potentials,
+            -0.5 * actions + 1 + 0.5 * potentials,
+        ),
+        -0.1,
+    )
+
+
+def get_optimal_parameter(self, contextual_modelling):
+    features, potentials = self.sample_data(10000, 0)
+    pistar_determinist = RidgeCV(alphas=[1e-3, 1e-2, 1e-1, 1])
+
+    if contextual_modelling == "linear":
+        embedding = features
+    elif contextual_modelling == "polynomial":
+        quadra_features = np.einsum("ij,ih->ijh", features, features).reshape(
+            features.shape[0], -1
+        )
+        embedding = np.hstack([features, quadra_features])
+    else:
+        return
+    pistar_determinist.fit(embedding, potentials)
+    return (
+        np.concatenate(
+            [np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]
+        ),
+        pistar_determinist,
+    )
+
+
