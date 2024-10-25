@@ -35,8 +35,7 @@ class Policy(object):
             return log_normal(actions, self.context_modelling(features), self.sigma)
         elif self.type == "normal":
             return normal(actions, self.context_modelling(features), self.sigma)
-        else:
-            return
+        
 
     def get_actions_and_propensities(self, features):
         """Return actions and propensities for given features
