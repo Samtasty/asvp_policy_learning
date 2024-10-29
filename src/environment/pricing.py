@@ -1,0 +1,107 @@
+import os
+import sys
+
+# Libraries
+import os
+import numpy as np
+from scipy.stats import norm
+from abc import ABCMeta, abstractmethod
+from sklearn.model_selection import train_test_split
+from sklearn import datasets
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.linear_model import LogisticRegression, RidgeCV
+
+
+# Get the current working directory
+base_dir = os.path.join(os.getcwd(), "../..")
+sys.path.append(base_dir)
+
+import numpy as np
+
+#
+from environment.base import Environment
+
+class Pricing(Environment):
+    """Parent class for Data
+
+    """
+
+    def __init__(self, name, mode='quadratic', **kw):
+        """Initializes the class
+
+        Attributes:
+            name (str): name of the dataset
+            n_samples (int): number of samples
+            start_mean (float): starting mean of the logging policy
+            start_std (float): starting std of the logging policy
+            start_sigma (float): starting parameter sigma of the logging policy
+            start_mu (float): starting parameter mu of the logging policy
+            mus (list): list of means of the potential group labels
+            targets_sigma (float): variance of the potential group labels
+
+        Note:
+            Setup done in auxiliary private method
+        """
+        super(Pricing, self).__init__(**kw)
+        self.name = name
+        self.dimension = 10
+        self.l = 3
+        self.start_mean = 2.
+        self.mode = mode
+        self.a, self.b = self.get_functions(self.mode)
+        self.test_data = self.sample_data(10000, 0)
+        self.logging_scale = 0.5
+        self.parameter_scale = 0.01
+
+    def get_functions(self, mode):
+        a = lambda z: 2 * z ** 2
+        b = lambda z: 0.6 * z
+        return a, b
+
+
+    def generate_data(self, n_samples):
+        """ Setup the experiments and creates the data
+        """
+        z = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension))
+        z_bar = self._get_targets(z)
+        p = self.rng.normal(loc=z_bar, scale=1)
+        losses = self.get_losses_from_actions(z_bar, p)
+        propensities = norm(loc=z_bar, scale=1).pdf(p)
+
+        return p, z, losses, propensities, z_bar
+
+    def get_logging_data(self, n_samples):
+
+        actions, contexts, losses, propensities, _ = self.generate_data(n_samples)
+        return actions, contexts, losses, propensities
+
+    def sample_data(self, n_samples, index):
+        _, contexts, _, _, targets = self.generate_data(n_samples)
+        return contexts, targets
+
+    def _get_targets(self, z):
+        """
+        Args
+            z (np.array): group labels
+
+        """
+        return np.mean(z[:, :self.l], axis=1)
+
+    def get_losses_from_actions(self, z_bar, actions):
+        epsilon_noise = self.rng.normal(loc=np.zeros_like(z_bar), scale=1)
+        losses = - (actions * (self.a(z_bar) - self.b(z_bar) * actions) + epsilon_noise)
+        return np.minimum(losses, np.zeros_like(losses))
+
+    def get_optimal_parameter(self, contextual_modelling):
+        z, z_bar = self.sample_data(10000, 0)
+        pistar_determinist = RidgeCV(alphas=[1e-3, 1e-2, 1e-1, 1])
+        optimal_prices = self.a(z_bar) / (2 * self.b(z_bar))
+        if contextual_modelling == 'linear':
+            embedding = z
+        elif contextual_modelling == 'polynomial':
+            quadra_z = np.einsum('ij,ih->ijh', z, z).reshape(z.shape[0], -1)
+            embedding = np.hstack([z, quadra_z])
+        else:
+            return
+        pistar_determinist.fit(embedding, optimal_prices)
+        return np.concatenate([np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]), pistar_determinist

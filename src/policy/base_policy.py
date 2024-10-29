@@ -9,17 +9,28 @@ import jax.numpy as jnp
 
 
 class Policy(object):
-    def __init__(self, theta, type, model, sigma, seed):
-        self.theta = theta
+    def __init__(self, parameter, type, contextual_model, random_seed):
+
+        self.parameter = parameter
         self.type = type
-        self.model = model
-        self.sigma = sigma
+        self.contextual_model = contextual_model
+        self.sigma = 1
 
         self.random_seed = random_seed
         self.rng = np.random.RandomState(random_seed)
 
+    def create_start_parameter(self, env):
+        d = env.dimension
+        if self.contextual_model.name == 'linear':
+            self.parameter = np.concatenate([np.array([1.]), self.rng.normal(scale=env.parameter_scale, size=d)])
+
+        elif self.contextual_model.name == 'polynomial':
+            self.parameter = self.rng.normal(scale=env.parameter_scale, size=d ** 2 + d + 1)
+        else:
+            raise NotImplementedError
+
     def context_modelling(self, features):
-        return self.model.get_parameter(self.theta, features)
+        return self.model.get_parameter(self.parameter, features)
 
     def get_propensity(self, features, actions):
         """Returns propensity of the policy for given actions and features

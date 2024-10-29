@@ -33,31 +33,22 @@ class Environment(object):
     """
     __metaclass__ = ABCMeta
 
-    def __init__(self, settings, verbose, *args, **kwargs):
-        """Initializes the Estimator.
+    def __init__(self, random_seed=42):
+        """Initializes the class
 
-        Parameters
-        ----------
-        settings : dict
-            Estimator configuration settings.
-        verbose : bool
-            Whether to enable verbose output.
-        args, kwargs : optional
-            Additional arguments.
+        Attributes:
+            size (int): size of the dataset
+            random_seed (int): random seed for randomized experiments
+            rng (numpy.RandomState): random generator for randomization
+            train_size (float): train/test ratio
+            val_size (float): train/val ratio
+            evaluation_offline (bool): perform evaluation offline only, for synthetic dataset this is False
 
+        Note:
+            Setup done in auxiliary private method
         """
-        self.rng = np.random.RandomState(123)
-        self._settings = settings
-        self._verbose = bool(verbose)
-        self._fitted = False
-        self._regularize = settings['regularization']
-        self._bandwidth = settings['bandwidth']
-
-    @property
-    def verbose(self):
-        """Returns whether verbose mode is enabled."""
-        return self._verbose
-
+        self.random_seed = random_seed
+        self.rng = np.random.RandomState(random_seed)
 
     @abstractmethod
     def sample_contexts(self, n_samples):
@@ -68,7 +59,7 @@ class Environment(object):
         pass
 
     @abstractmethod
-    def sample_rewards(self, actions, contexts, ):
+    def sample_losses(self, actions, contexts):
         """Estimates causal effect on data.
 
         Parameters

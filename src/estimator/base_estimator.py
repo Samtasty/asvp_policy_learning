@@ -6,7 +6,7 @@ from abc import ABCMeta, abstractmethod
 import jaxopt
 
 import numpy as np
-from base_policy import Policy
+from policy.base_policy import Policy
 
 class Estimator(object):
     """base class for all estimators
@@ -15,7 +15,7 @@ class Estimator(object):
         object (class): base class for all estimators
     """
 
-    def __init__(self,alpha,settings, theta_zero, theta_star,lambda_,transform,objective):
+    def __init__(self, clipping_parameter, lambda_, policy, variance_penalty=True):
         """Initializes the Estimator.
 
         Parameters
@@ -29,24 +29,17 @@ class Estimator(object):
 
         """
         self.rng = np.random.RandomState(123)
-        self._settings = settings
-        self.alpha=alpha
-        self.theta_zero= theta_zero
-        self.theta_star=theta_star
+        self.clipping_parameter = clipping_parameter
+        self.policy = policy
         self.list_of_policies=[]
         self.lambda_=lambda_
-        self.transform=transform #do you simply divide in the IPS or do you use the clipping method
-        self.objective=objective #do you want regular ERM or CRM
-
+        self.variance_penalty=variance_penalty #do you want regular ERM or CRM
 
 
     @abstractmethod
     def loss_function(self, theta,features,actions,propensities, losses):
-
-
         pass
 
-        
 
     def transform_weights(self,propensities,logged_propensities,losses):
         if self.transform=='clip':
@@ -57,10 +50,10 @@ class Estimator(object):
         
 
     def objective_function(self,estimate):
-        if self.objective=='ERM':
-            return np.mean(estimate)
-        elif self.objective=='CRM':
+        if self.variance_penalty:
             return np.mean(estimate)+self.lambda_*jnp.sqrt(*np.var(estimate)/len(estimate))
+        else:
+            return np.mean(estimate)
         
     def optimize(self,**args):
 
@@ -68,12 +61,12 @@ class Estimator(object):
             return self.loss_function(theta,**args)
         
         optimizer = jaxopt.ScipyMinimize(method='L-BFGS-B', fun=_loss, 
-                                         maxiter=loss_args.get('maxiter', 1000), 
-                                         tol=loss_args.get('tol', 1e-6))
+                                         maxiter=args.get('maxiter', 1000), 
+                                         tol=args.get('tol', 1e-6))
     
-        optimizer.run(theta)
-        theta_opt=optimizer.x
-        self.list_of_policies.append(Policy(theta_opt))
+        optimizer.run(self.policy.parameter)
+        parameter_opt=optimizer.x
+        self.list_of_policies.append(Policy(parameter_opt))
       
 
 

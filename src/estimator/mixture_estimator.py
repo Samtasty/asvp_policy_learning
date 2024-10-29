@@ -36,7 +36,8 @@ class MixtureEstimator(BaseEstimator):
         )
         freq_len_samples = list_len_samples / jnp.sum(list_len_samples)
 
-        policy = Policy(theta)
+        self.policy.parameter = theta
+        policy = self.policy
 
         loss_per_round = []
         for i, j in enumerate(list_len_samples):

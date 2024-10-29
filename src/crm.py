@@ -1,12 +1,22 @@
+# %%
 import jax.numpy as jnp
 import numpy as np
 from scipy.stats import norm
 
-from src.policies.models.continuous import ContextualModel
-from src.utils.utils import display_experiment, dataset_split
-from src.utils.loader import get_env_by_name
-from src.crm.estimator import Estimator, optimize
-from src.utils.logger import LossHistory
+import os
+import sys
+import csv
+
+# Get the current working directory
+base_dir = os.path.join(os.getcwd(), "../..")
+sys.path.append(base_dir)
+
+from policy.base_policy import Policy
+from utils.utils import display_experiment, dataset_split, online_evaluation
+from policy.models.contextual_modelling import ContextualModel
+from utils.loader import get_env_by_name
+from estimator.base_estimator import Estimator
+from utils.logger import LossHistory
 
 env_name = 'pricing'
 random_seed = 42
@@ -14,18 +24,20 @@ settings = {
     'contextual_modelling': 'linear',
     'M': 1000,
 }
-
+# %%
 lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
 
 env = get_env_by_name(env_name, random_seed)
 display_experiment(random_seed, env, 'CRM')
-
+# %%
 # Model setting
-contextual_modelling = ContextualModel(settings['contextual_modelling'], random_seed)
-policy = Policy(contextual_modelling)
-estimator = Estimator(policy)
+contextual_modelling = ContextualModel(settings['contextual_modelling'])
+policy = Policy('lognormal', contextual_modelling, 42)
+policy.create_start_parameter(env)
+estimator = Estimator(policy, lambda :,dsflg,fg)
 scrm_m_loss_history = LossHistory("SCRM-M")
 
+# %%
 if settings['data'] == 'geometrical':
     n_samples = settings['n_0']
 else:
@@ -77,11 +89,11 @@ for m in range(settings['M']):
     contextual_param = contextual_modelling.get_parameter(theta, contexts)
     actions = rng.normal(contextual_param, env.logging_scale, n_samples)
     losses = env.get_losses_from_actions(potentials, actions)
-    propensities = norm(loc=contextual_param, scale=dataset.logging_scale).pdf(actions)
+    propensities = norm(loc=contextual_param, scale=env.logging_scale).pdf(actions)
     logging_data = actions, contexts, losses, propensities
 
     ## Record
-    online_loss = online_evaluation(theta, contextual_modelling, dataset, random_seed)
+    online_loss = online_evaluation(theta, contextual_modelling, env, random_seed)
     # regret = online_loss - optimal_loss
     regret = 0.
     cumulated_losses = np.sum(losses)
@@ -89,4 +101,4 @@ for m in range(settings['M']):
     scrm_m_loss_history.update(optimized_theta, online_loss, regret, loss_crm, cumulated_losses, 0., 0., n_samples)
     scrm_m_loss_history.show_last()
 
-    return scrm_m_loss_history
+# %%
