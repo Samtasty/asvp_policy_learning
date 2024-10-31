@@ -1,20 +1,19 @@
-import numpy as np
 import jax
 import jax.numpy as jnp
 
-from base_estimator import BaseEstimator
-from base_policy import Policy
+from estimator.base_estimator import Estimator
+from policy.base_policy import Policy
 
 
-class SCRM_Estimator(BaseEstimator):
+class SCRM_Estimator(Estimator):
     """Estimator for the classical Multiple importance sampling method
 
     Args:
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *args):
+        super().__init__(*args)
         # Add any additional initialization code here
 
     def loss_function(
@@ -22,7 +21,7 @@ class SCRM_Estimator(BaseEstimator):
         theta,
         features_list,
         actions_list,
-        logged_propensities_matrix,
+        logged_propensities,
         losses_list,
     ):
         """return the loss function for the mixture estimator
@@ -40,10 +39,11 @@ class SCRM_Estimator(BaseEstimator):
         list_len_samples = jnp.array(
             [len(features_list[i]) for i in range(len(features_list))]
         )
-        policy = Policy(theta)
-        propens = policy.get_propensity(features_list[-1], actions_list[-1])
-        logged_propens = logged_propensities_matrix[-1, : list_len_samples[-1], -1]
-        estimate = self.transform_weights(propens, logged_propens, losses_list[-1])
+
+        self.policy.parameter = theta
+        policy = self.policy
+        propens = policy.get_propensity(features_list, actions_list)
+        estimate = self.transform_weights(propens, logged_propensities, losses_list)
         return self.objective_function(estimate)
 
 

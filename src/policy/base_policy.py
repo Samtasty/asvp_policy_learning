@@ -9,9 +9,8 @@ import jax.numpy as jnp
 
 
 class Policy(object):
-    def __init__(self, parameter, type, contextual_model, random_seed):
+    def __init__(self, type, contextual_model, random_seed):
 
-        self.parameter = parameter
         self.type = type
         self.contextual_model = contextual_model
         self.sigma = 1
@@ -30,7 +29,7 @@ class Policy(object):
             raise NotImplementedError
 
     def context_modelling(self, features):
-        return self.model.get_parameter(self.parameter, features)
+        return self.contextual_model.get_parameter(self.parameter, features)
 
     def get_propensity(self, features, actions):
         """Returns propensity of the policy for given actions and features
@@ -82,8 +81,8 @@ def log_normal(action, mu, sigma):
         mu (np.array): parameter of log normal pdf
         sigma (np.array): parameter of log normal pdf
     """
-    return np.exp(-((np.log(action) - mu) ** 2) / (2 * sigma**2)) / (
-        action * sigma * np.sqrt(2 * np.pi)
+    return jnp.exp(-((jnp.log(action) - mu) ** 2) / (2 * sigma**2)) / (
+        action * sigma * jnp.sqrt(2 * np.pi)
     )
 
 
@@ -95,4 +94,4 @@ def normal(action, mu, sigma):
         mu (np.array): parameter of normal pdf
         sigma (np.array): parameter of normal pdf
     """
-    return np.exp(-((action - mu) ** 2) / (2 * sigma**2)) / (sigma * np.sqrt(2 * np.pi))
+    return jnp.exp(-((action - mu) ** 2) / (2 * sigma**2)) / (sigma * jnp.sqrt(2 * np.pi))

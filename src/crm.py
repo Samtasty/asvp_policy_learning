@@ -15,14 +15,17 @@ from policy.base_policy import Policy
 from utils.utils import display_experiment, dataset_split, online_evaluation
 from policy.models.contextual_modelling import ContextualModel
 from utils.loader import get_env_by_name
-from estimator.base_estimator import Estimator
+from estimator.scrm_estimator import SCRM_Estimator
 from utils.logger import LossHistory
 
 env_name = 'pricing'
 random_seed = 42
 settings = {
     'contextual_modelling': 'linear',
-    'M': 1000,
+    'data': 'geometrical',
+    'n_0': 1000,
+    'M': 100,
+    'validation': False,
 }
 # %%
 lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
@@ -32,9 +35,9 @@ display_experiment(random_seed, env, 'CRM')
 # %%
 # Model setting
 contextual_modelling = ContextualModel(settings['contextual_modelling'])
-policy = Policy('lognormal', contextual_modelling, 42)
+policy = Policy('log_normal', contextual_modelling, 42)
 policy.create_start_parameter(env)
-estimator = Estimator(policy, lambda :,dsflg,fg)
+estimator = SCRM_Estimator(policy)
 scrm_m_loss_history = LossHistory("SCRM-M")
 
 # %%
@@ -46,8 +49,9 @@ else:
 optimal_theta, pistar_determinist = env.get_optimal_parameter(settings['contextual_modelling'])
 optimal_loss = online_evaluation(optimal_theta, contextual_modelling, env, random_seed)
 
+# %%
 # Logging data
-theta = contextual_modelling.create_start_parameter(env)
+theta = policy.parameter
 logging_data = env.get_logging_data(n_samples)
 rng = np.random.RandomState(random_seed)
 actions, contexts, losses, propensities = logging_data
@@ -56,7 +60,7 @@ losses_valid = np.zeros_like(lambda_grid)
 for m in range(settings['M']):
 
     # Optimization
-
+    print('Round {}'.format(m))
 
     init_parameter = jnp.array(theta, dtype='float32')
 
@@ -75,8 +79,7 @@ for m in range(settings['M']):
         optimized_theta, loss_crm = optimize(estimator.objective_function, init_parameter, logging_data)
 
     else:
-        estimator.lbd = settings['lambda']
-        optimized_theta, loss_crm = optimize(estimator.objective_function, init_parameter, logging_data)
+        optimized_theta, loss_crm = estimator.optimize(init_parameter, contexts, actions, propensities, losses)
 
     ### New logging data
     theta = optimized_theta._value

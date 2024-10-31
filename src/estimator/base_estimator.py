@@ -5,7 +5,9 @@ from abc import ABCMeta, abstractmethod
 
 import jaxopt
 
+import jax.numpy as jnp
 import numpy as np
+
 from policy.base_policy import Policy
 
 class Estimator(object):
@@ -15,7 +17,7 @@ class Estimator(object):
         object (class): base class for all estimators
     """
 
-    def __init__(self, clipping_parameter, lambda_, policy, variance_penalty=True):
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
         """Initializes the Estimator.
 
         Parameters
@@ -31,42 +33,48 @@ class Estimator(object):
         self.rng = np.random.RandomState(123)
         self.clipping_parameter = clipping_parameter
         self.policy = policy
-        self.list_of_policies=[]
+        self.list_of_parameters = []
         self.lambda_=lambda_
         self.variance_penalty=variance_penalty #do you want regular ERM or CRM
 
 
     @abstractmethod
-    def loss_function(self, theta,features,actions,propensities, losses):
+    def loss_function(self, theta, features, actions, propensities, losses):
         pass
 
 
     def transform_weights(self,propensities,logged_propensities,losses):
-        if self.transform=='clip':
-            return losses*(propensities/(logged_propensities+self.alpha*propensities))
-        elif self.transform=='classic':
+        if self.clipping_parameter:
+            return losses*(propensities/(logged_propensities+self.clipping_parameter*propensities))
+        else:
             return losses*(propensities/logged_propensities)
            
         
 
     def objective_function(self,estimate):
         if self.variance_penalty:
-            return np.mean(estimate)+self.lambda_*jnp.sqrt(*np.var(estimate)/len(estimate))
+            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.var(estimate)/estimate.shape[0])
         else:
-            return np.mean(estimate)
+            return jnp.mean(estimate)
         
-    def optimize(self,**args):
+    def optimize(self, init_theta, *args, **kwargs):
 
         def _loss(theta):
-            return self.loss_function(theta,**args)
+            return self.loss_function(theta, *args)
         
         optimizer = jaxopt.ScipyMinimize(method='L-BFGS-B', fun=_loss, 
-                                         maxiter=args.get('maxiter', 1000), 
-                                         tol=args.get('tol', 1e-6))
+                                         maxiter=kwargs.get('maxiter', 1000), 
+                                         tol=kwargs.get('tol', 1e-6))
     
-        optimizer.run(self.policy.parameter)
-        parameter_opt=optimizer.x
-        self.list_of_policies.append(Policy(parameter_opt))
+        # Run the optimizer and capture the result
+        result = optimizer.run(init_theta)
+        parameter_opt = result.params
+
+        self.list_of_parameters.append(parameter_opt)
+
+        fun_val = result.state.fun_val
+
+        return parameter_opt, fun_val
       
 
 
