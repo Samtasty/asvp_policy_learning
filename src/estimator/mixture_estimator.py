@@ -1,19 +1,17 @@
 import numpy as np
 import jax
 import jax.numpy as jnp
+from estimator.base_estimator import Estimator
+from policy.base_policy import Policy
 
-from base_estimator import BaseEstimator
-from base_policy import Policy
-
-
-class MixtureEstimator(BaseEstimator):
-    def __init__(self):
-        super().__init__()
+class MixtureEstimator(Estimator):
+    def __init__(self, *args):
+        super().__init__(*args)
         # Add any additional initialization code here
 
     def loss_function(
         self,
-        theta,
+        policy,
         features_list,
         actions_list,
         logged_propensities_matrix,
@@ -31,13 +29,9 @@ class MixtureEstimator(BaseEstimator):
         Returns:
             float: the mixture estimator objective
         """
-        list_len_samples = jnp.array(
-            [len(features_list[i]) for i in range(len(features_list))]
-        )
-        freq_len_samples = list_len_samples / jnp.sum(list_len_samples)
+        list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
 
-        self.policy.parameter = theta
-        policy = self.policy
+        freq_len_samples = [a / sum(list_len_samples) for a in list_len_samples]
 
         loss_per_round = []
         for i, j in enumerate(list_len_samples):

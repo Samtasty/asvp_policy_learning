@@ -58,13 +58,22 @@ class Pricing(Environment):
         b = lambda z: 0.6 * z
         return a, b
 
+    def sample_contexts_targets(self, n_samples):
+
+        X = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension))
+        v = self._get_targets(y)
+        return X, v
+
+
+    def sample_logging_actions(self, targets):
+        p = self.rng.normal(loc=targets, scale=1)
+        return p
 
     def generate_data(self, n_samples):
         """ Setup the experiments and creates the data
         """
-        z = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension))
-        z_bar = self._get_targets(z)
-        p = self.rng.normal(loc=z_bar, scale=1)
+        contexts,targets = self.sample_contexts_targets(n_samples)
+        p = self.sample_logging_actions(targets)
         losses = self.get_losses_from_actions(z_bar, p)
         propensities = norm(loc=z_bar, scale=1).pdf(p)
 
@@ -91,6 +100,9 @@ class Pricing(Environment):
         epsilon_noise = self.rng.normal(loc=np.zeros_like(z_bar), scale=1)
         losses = - (actions * (self.a(z_bar) - self.b(z_bar) * actions) + epsilon_noise)
         return np.minimum(losses, np.zeros_like(losses))
+
+    def sample_losses(self, actions,contexts,targets):
+        return self.get_losses_from_actions(targets, actions)    
 
     def get_optimal_parameter(self, contextual_modelling):
         z, z_bar = self.sample_data(10000, 0)

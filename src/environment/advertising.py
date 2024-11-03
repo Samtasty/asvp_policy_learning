@@ -53,13 +53,13 @@ class Advertising(Environment):
         self.logging_scale = 0.3
         self.parameter_scale = 1
 
+    def sample_contexts_targets(self, n_samples):
 
-    def get_contexts_labels(self, n_samples):
-
-        return datasets.make_moons(
+        X, y = datasets.make_moons(
             n_samples=n_samples, noise=0.05, random_state=self.random_seed
         )
-
+        v = self._get_targets(y)
+        return X, v
 
     def _get_targets(self, y):
         """
@@ -78,20 +78,19 @@ class Advertising(Environment):
 
         return np.abs(targets)
 
+    def sample_logging_actions(self, n_samples):
+        return self.rng.lognormal(
+            mean=self.start_mu, sigma=self.start_sigma, size=n_samples
+        )
 
     def generate_data(self, n_samples):
         """Setup the experiments and creates the data"""
-        contexts, labels = self.get_contexts_targets(n_samples)
-        targets = self._get_targets(labels)
+        contexts, targets = self.sample_contexts_targets(n_samples)
+
         actions = self.sample_logging_actions(n_samples)
         losses = self.get_losses_from_actions(targets, actions)
         propensities = self.logging_policy(actions, self.start_mu, self.start_sigma)
         return actions, contexts, losses, propensities, targets
-
-
-    def sample_logging_actions(self, n_samples):
-        self.rng.lognormal(mean=self.start_mu, sigma=self.start_sigma, size=n_samples)
-
 
     @staticmethod
     def logging_policy(action, mu, sigma):
@@ -106,7 +105,6 @@ class Advertising(Environment):
             action * sigma * np.sqrt(2 * np.pi)
         )
 
-
     def get_logging_data(self, n_samples):
         """_summary_
 
@@ -120,12 +118,11 @@ class Advertising(Environment):
         actions, contexts, losses, propensities, _ = self.generate_data(n_samples)
         return actions, contexts, losses, propensities
 
-
     def sample_data(self, n_samples, index):
+
         _, contexts, _, _, targets = self.generate_data(n_samples)
         return contexts, targets
-
-
+        
     @staticmethod
     def get_losses_from_actions(targets, actions):
         return -np.maximum(
@@ -137,9 +134,8 @@ class Advertising(Environment):
             -0.1,
         )
 
-    def sample_losses(self, actions, targets):
+    def sample_losses(self, actions, contexts, targets):
         return self.get_losses_from_actions(targets, actions)
-
 
     def get_optimal_parameter(self, contextual_modelling):
         features, targets = self.sample_data(10000, 0)

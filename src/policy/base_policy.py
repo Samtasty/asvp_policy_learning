@@ -9,12 +9,12 @@ import jax.numpy as jnp
 
 
 class Policy(object):
-    def __init__(self, type, contextual_model, random_seed):
+    def __init__(self,parameter, type, contextual_model, random_seed):
 
         self.type = type
         self.contextual_model = contextual_model
         self.sigma = 1
-
+        self.parameter=parameter
         self.random_seed = random_seed
         self.rng = np.random.RandomState(random_seed)
 
@@ -69,7 +69,7 @@ class Policy(object):
             actions = self.rng.normal(
                 loc=contexted_features, scale=self.sigma, size=features.shape[0]
             )
-            propensities = self.get_propensity(actions, features)
+            propensities = self.get_propensity(features,actions)
             return actions, propensities
 
 

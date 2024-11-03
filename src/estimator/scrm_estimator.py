@@ -18,7 +18,7 @@ class SCRM_Estimator(Estimator):
 
     def loss_function(
         self,
-        theta,
+        policy,
         features_list,
         actions_list,
         logged_propensities,
@@ -36,14 +36,11 @@ class SCRM_Estimator(Estimator):
         Returns:
             float: the mixture estimator objective
         """
-        list_len_samples = jnp.array(
-            [len(features_list[i]) for i in range(len(features_list))]
-        )
+        list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
 
-        self.policy.parameter = theta
-        policy = self.policy
-        propens = policy.get_propensity(features_list, actions_list)
-        estimate = self.transform_weights(propens, logged_propensities, losses_list)
+        # self.policy.parameter = theta
+        # policy = self.policy
+        propens = policy.get_propensity(features_list[-1], actions_list[-1])
+        logged_propens = logged_propensities[-1, : list_len_samples[-1], -1]
+        estimate = self.transform_weights(propens, logged_propens, losses_list[-1])
         return self.objective_function(estimate)
-
-

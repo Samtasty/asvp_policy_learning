@@ -57,17 +57,27 @@ class Estimator(object):
         else:
             return jnp.mean(estimate)
         
-    def optimize(self, init_theta, *args, **kwargs):
+    def optimize(self,env, model, type, seed, max_iter=1000, tol=1e-6):
 
         def _loss(theta):
-            return self.loss_function(theta, *args)
+            policy = Policy(theta, type=type, contextual_model=model ,random_seed=seed)
+            return self.loss_function(
+                policy,
+                env.list_of_features,
+                env.list_of_actions,
+                env.matrix_of_propensities,
+                env.list_of_losses,
+            )
+
+
+            
         
         optimizer = jaxopt.ScipyMinimize(method='L-BFGS-B', fun=_loss, 
-                                         maxiter=kwargs.get('maxiter', 1000), 
-                                         tol=kwargs.get('tol', 1e-6))
+                                         maxiter=max_iter, 
+                                         tol=tol)
     
         # Run the optimizer and capture the result
-        result = optimizer.run(init_theta)
+        result = optimizer.run(self.policy.parameter)
         parameter_opt = result.params
 
         self.list_of_parameters.append(parameter_opt)
