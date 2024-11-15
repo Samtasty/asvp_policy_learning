@@ -12,7 +12,6 @@ from sklearn.model_selection import GridSearchCV
 from sklearn.base import clone
 
 
-
 class Environment(object):
     """General abstract class for policy learning environments.
 
@@ -32,6 +31,7 @@ class Environment(object):
         Bandwidth parameter for kernel density estimation.
 
     """
+
     __metaclass__ = ABCMeta
 
     def __init__(self, random_seed=42):
@@ -58,9 +58,8 @@ class Environment(object):
         self.matrix_of_propensities = None
         self.number_of_rounds = 0
 
-
     @abstractmethod
-    def sample_contexts(self, n_samples):
+    def sample_contexts(self, n_sample,seed):
         pass
 
     @abstractmethod
@@ -71,7 +70,6 @@ class Environment(object):
     def sample_contexts_targets(self, n_samples):
         pass
 
-    
     @abstractmethod
     def add_policy(self, policy):
         """Add a new policy to the environment
@@ -80,24 +78,24 @@ class Environment(object):
             policy (Policy): policy to add
         """
         self.list_of_policies.append(policy)
+
     @abstractmethod
-    def sample_losses(self, actions, contexts,targets):
+    def sample_losses(self, actions, contexts, targets):
         """Estimates causal effect on data.
 
         Parameters
         ----------
-        t : array-like, shape (n_samples,)
+        actions : array-like, shape (n_samples,)
             Treatment values, binary.
-        m : array-like, shape (n_samples,)
-            Mediator values, binary and unidimensional.
-        x : array-like, shape (n_samples, n_features_covariates)
+
+        contexts : array-like, shape (n_samples, n_features_covariates)
             Covariates (potential confounders).
-        y : array-like, shape (n_samples,)
+        targets : array-like, shape (n_samples,)
             Outcome values, continuous.
 
         """
         pass
-    
+
     @abstractmethod
     def update_round(self, n_samples):
         """samples and add new round to the environment using the last policy
@@ -111,7 +109,7 @@ class Environment(object):
         self.list_of_targets.append(new_targets)
         last_policy = self.list_of_policies[-1]
         new_actions, propensities = last_policy.get_actions_and_propensities(
-            self.list_of_features[-1]
+            self.list_of_features[-1], self.list_of_targets[-1]
         )
         self.list_of_actions.append(new_actions)
         new_losses = self.sample_losses(new_actions, new_features, new_targets)
@@ -136,14 +134,17 @@ class Environment(object):
                 matrix_of_propensities[
                     i, : list_len_samples[i], self.number_of_rounds - 1
                 ] = self.list_of_policies[-1].get_propensity(
-                    self.list_of_features[i], self.list_of_actions[i]
+                    self.list_of_actions[i],
+                    self.list_of_features[i],
+                    self.list_of_targets[i],
                 )
 
                 matrix_of_propensities[
                     self.number_of_rounds - 1, : list_len_samples[-1], i
                 ] = self.list_of_policies[i].get_propensity(
-                    self.list_of_features[-1], self.list_of_actions[-1]
+                    self.list_of_actions[-1],
+                    self.list_of_features[-1],
+                    self.list_of_targets[-1],
                 )
 
             self.matrix_of_propensities = matrix_of_propensities
-        

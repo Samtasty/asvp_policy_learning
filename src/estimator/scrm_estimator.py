@@ -12,14 +12,15 @@ class SCRM_Estimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self,policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+        super().__init__(policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True)
         # Add any additional initialization code here
 
     def loss_function(
         self,
         policy,
         features_list,
+        targets_list,
         actions_list,
         logged_propensities,
         losses_list,
@@ -40,7 +41,9 @@ class SCRM_Estimator(Estimator):
 
         # self.policy.parameter = theta
         # policy = self.policy
-        propens = policy.get_propensity(features_list[-1], actions_list[-1])
+        propens = policy.get_propensity(
+            actions_list[-1], features_list[-1], targets_list[-1]
+        )
         logged_propens = logged_propensities[-1, : list_len_samples[-1], -1]
         estimate = self.transform_weights(propens, logged_propens, losses_list[-1])
         return self.objective_function(estimate)

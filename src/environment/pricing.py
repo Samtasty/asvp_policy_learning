@@ -21,12 +21,11 @@ import numpy as np
 #
 from environment.base import Environment
 
+
 class Pricing(Environment):
-    """Parent class for Data
+    """Parent class for Data"""
 
-    """
-
-    def __init__(self, name, mode='quadratic', **kw):
+    def __init__(self, name, mode="quadratic", **kw):
         """Initializes the class
 
         Attributes:
@@ -46,38 +45,38 @@ class Pricing(Environment):
         self.name = name
         self.dimension = 10
         self.l = 3
-        self.start_mean = 2.
+        self.start_mean = 2.0
         self.mode = mode
         self.a, self.b = self.get_functions(self.mode)
+        self.std = 1
         self.test_data = self.sample_data(10000, 0)
         self.logging_scale = 0.5
         self.parameter_scale = 0.01
+        
 
     def get_functions(self, mode):
-        a = lambda z: 2 * z ** 2
+        a = lambda z: 2 * z**2
         b = lambda z: 0.6 * z
         return a, b
 
     def sample_contexts_targets(self, n_samples):
 
         X = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension))
-        v = self._get_targets(y)
+        v = self._get_targets(X)
         return X, v
 
-
     def sample_logging_actions(self, targets):
-        p = self.rng.normal(loc=targets, scale=1)
+        p = self.rng.normal(loc=targets, scale=self.std)
         return p
 
     def generate_data(self, n_samples):
-        """ Setup the experiments and creates the data
-        """
-        contexts,targets = self.sample_contexts_targets(n_samples)
+        """Setup the experiments and creates the data"""
+        contexts, targets = self.sample_contexts_targets(n_samples)
         p = self.sample_logging_actions(targets)
-        losses = self.get_losses_from_actions(z_bar, p)
-        propensities = norm(loc=z_bar, scale=1).pdf(p)
+        losses = self.get_losses_from_actions(targets, p)
+        propensities = norm(loc=targets, scale=self.std).pdf(p)
 
-        return p, z, losses, propensities, z_bar
+        return p, contexts, losses, propensities, targets
 
     def get_logging_data(self, n_samples):
 
@@ -94,26 +93,48 @@ class Pricing(Environment):
             z (np.array): group labels
 
         """
-        return np.mean(z[:, :self.l], axis=1)
+        return np.mean(z[:, : self.l], axis=1)
 
     def get_losses_from_actions(self, z_bar, actions):
         epsilon_noise = self.rng.normal(loc=np.zeros_like(z_bar), scale=1)
-        losses = - (actions * (self.a(z_bar) - self.b(z_bar) * actions) + epsilon_noise)
+        losses = -(actions * (self.a(z_bar) - self.b(z_bar) * actions) + epsilon_noise)
         return np.minimum(losses, np.zeros_like(losses))
 
-    def sample_losses(self, actions,contexts,targets):
-        return self.get_losses_from_actions(targets, actions)    
+    def sample_losses(self, actions, contexts, targets):
+        return self.get_losses_from_actions(targets, actions)
 
     def get_optimal_parameter(self, contextual_modelling):
         z, z_bar = self.sample_data(10000, 0)
         pistar_determinist = RidgeCV(alphas=[1e-3, 1e-2, 1e-1, 1])
         optimal_prices = self.a(z_bar) / (2 * self.b(z_bar))
-        if contextual_modelling == 'linear':
+        if contextual_modelling == "linear":
             embedding = z
-        elif contextual_modelling == 'polynomial':
-            quadra_z = np.einsum('ij,ih->ijh', z, z).reshape(z.shape[0], -1)
+        elif contextual_modelling == "polynomial":
+            quadra_z = np.einsum("ij,ih->ijh", z, z).reshape(z.shape[0], -1)
             embedding = np.hstack([z, quadra_z])
         else:
             return
         pistar_determinist.fit(embedding, optimal_prices)
-        return np.concatenate([np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]), pistar_determinist
+        return (
+            np.concatenate(
+                [np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]
+            ),
+            pistar_determinist,
+        )
+
+    class LoggingPolicy:
+        def __init__(self, outer_instance):
+            self.outer_instance = outer_instance
+            
+          
+
+        def get_propensity(self, actions, features, targets):
+        
+
+                return norm(loc=targets, scale=self.outer_instance.std).pdf(actions)
+
+        def get_actions_and_propensities(self, features, targets):
+            
+            actions = self.outer_instance.sample_logging_actions(targets)
+            propensities = self.get_propensity(actions, features, targets)
+            return actions, propensities

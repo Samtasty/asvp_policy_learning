@@ -13,14 +13,16 @@ class CRM_Estimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+
+        super().__init__(policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True)
         # Add any additional initialization code here
 
     def loss_function(
         self,
         policy,
         features_list,
+        targets_list,
         actions_list,
         logged_propensities_matrix,
         losses_list,
@@ -42,11 +44,12 @@ class CRM_Estimator(Estimator):
 
         loss_per_round = []
         for i, j in enumerate(list_len_samples):
-            propensities = policy.get_propensity(features_list[i], actions_list[i])
-
+            propensities = policy.get_propensity(actions_list[i], features_list[i],targets_list[i])
+            
             mis_propens = logged_propensities_matrix[i, :j, 0]
             loss_per_round.append(
                 self.transform_weights(propensities, mis_propens, losses_list[i])
             )
         estimate = jnp.concatenate(loss_per_round)
+        
         return self.objective_function(estimate)

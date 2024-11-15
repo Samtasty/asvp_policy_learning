@@ -4,6 +4,7 @@ import sys
 # Libraries
 import os
 import numpy as np
+import jax.numpy as jnp
 from abc import ABCMeta, abstractmethod
 from sklearn.model_selection import train_test_split
 from sklearn import datasets
@@ -56,7 +57,7 @@ class Advertising(Environment):
     def sample_contexts_targets(self, n_samples):
 
         X, y = datasets.make_moons(
-            n_samples=n_samples, noise=0.05, random_state=self.random_seed
+            n_samples=n_samples, noise=0.05, random_state=self.rng
         )
         v = self._get_targets(y)
         return X, v
@@ -79,9 +80,10 @@ class Advertising(Environment):
         return np.abs(targets)
 
     def sample_logging_actions(self, n_samples):
-        return self.rng.lognormal(
-            mean=self.start_mu, sigma=self.start_sigma, size=n_samples
-        )
+        actions=self.rng.lognormal(
+            mean=self.start_mu, sigma=self.start_sigma, size=n_samples )
+        
+        return actions
 
     def generate_data(self, n_samples):
         """Setup the experiments and creates the data"""
@@ -101,8 +103,8 @@ class Advertising(Environment):
             mu (np.array): parameter of log normal pdf
             sigma (np.array): parameter of log normal pdf
         """
-        return np.exp(-((np.log(action) - mu) ** 2) / (2 * sigma**2)) / (
-            action * sigma * np.sqrt(2 * np.pi)
+        return jnp.exp(-((jnp.log(action) - mu) ** 2) / (2 * sigma**2)) / (
+            action * sigma * jnp.sqrt(2 * jnp.pi)
         )
 
     def get_logging_data(self, n_samples):
@@ -157,3 +159,22 @@ class Advertising(Environment):
             ),
             pistar_determinist,
         )
+
+    class LoggingPolicy:
+        def __init__(self, env):
+
+            
+
+            self.env = env
+
+        def get_propensity(self, actions, features, targets):
+            propensities = self.env.logging_policy(actions, self.env.start_mu, self.env.start_sigma)
+            return propensities
+        
+        def get_actions_and_propensities(self, features, targets):
+            n_samples=len(targets)
+            actions = self.env.sample_logging_actions(n_samples)
+            
+            propensities = self.get_propensity(actions, features, targets)
+            return actions, propensities
+            

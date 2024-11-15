@@ -9,6 +9,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from policy.base_policy import Policy
+from policy.continuous_policy import Continuous_Policy
 
 class Estimator(object):
     """base class for all estimators
@@ -39,7 +40,7 @@ class Estimator(object):
 
 
     @abstractmethod
-    def loss_function(self, theta, features, actions, propensities, losses):
+    def loss_function(self, policy, features,targets, actions, propensities, losses):
         pass
 
 
@@ -53,17 +54,18 @@ class Estimator(object):
 
     def objective_function(self,estimate):
         if self.variance_penalty:
-            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.var(estimate)/estimate.shape[0])
+            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
         else:
             return jnp.mean(estimate)
         
-    def optimize(self,env, model, type, seed, max_iter=1000, tol=1e-6):
+    def optimize(self,env, model, type, max_iter=1000, tol=1e-6, seed=42):
 
         def _loss(theta):
-            policy = Policy(theta, type=type, contextual_model=model ,random_seed=seed)
+            policy = Continuous_Policy(theta, type=type, contextual_model=model ,random_seed=seed)
             return self.loss_function(
                 policy,
                 env.list_of_features,
+                env.list_of_targets,
                 env.list_of_actions,
                 env.matrix_of_propensities,
                 env.list_of_losses,
