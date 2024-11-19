@@ -42,6 +42,8 @@ def update_past_data(data, samples):
     return np.hstack([data, samples])
 
 def online_evaluation(optimized_param, contextual_modelling, dataset, random_seed):
+
+    
     rng = np.random.RandomState(random_seed)
     contexts, potentials = dataset.test_data
     contextual_param = contextual_modelling.get_parameter(optimized_param, contexts)

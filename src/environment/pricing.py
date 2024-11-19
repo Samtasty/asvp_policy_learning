@@ -52,6 +52,7 @@ class Pricing(Environment):
         self.test_data = self.sample_data(10000, 0)
         self.logging_scale = 0.5
         self.parameter_scale = 0.01
+        self.param_dimension= self.dimension + 1
         
 
     def get_functions(self, mode):
@@ -123,8 +124,10 @@ class Pricing(Environment):
         )
 
     class LoggingPolicy:
-        def __init__(self, outer_instance):
+        def __init__(self, outer_instance,random_seed):
             self.outer_instance = outer_instance
+            self.rng = np.random.RandomState(random_seed)
+            self.propensity_type = 'normal'
             
           
 
@@ -138,3 +141,16 @@ class Pricing(Environment):
             actions = self.outer_instance.sample_logging_actions(targets)
             propensities = self.get_propensity(actions, features, targets)
             return actions, propensities
+        
+        def online_evaluation(self, env):
+            
+            contexts, targets = env.test_data
+            size = contexts.shape[0]
+            losses = []
+
+            for i in range(10):
+                sampled_actions = env.sample_logging_actions(targets)
+                losses += [env.get_losses_from_actions(targets, sampled_actions)]
+
+            losses_array = np.stack(losses, axis=0)
+            return losses_array.mean()

@@ -53,6 +53,8 @@ class Advertising(Environment):
         self.test_data = self.sample_data(10000, 0)
         self.logging_scale = 0.3
         self.parameter_scale = 1
+        self.start=0
+        self.param_dimension= self.dimension + 1    
 
     def sample_contexts_targets(self, n_samples):
 
@@ -161,11 +163,13 @@ class Advertising(Environment):
         )
 
     class LoggingPolicy:
-        def __init__(self, env):
+        def __init__(self, env,random_seed):
 
             
 
             self.env = env
+            self.rng = np.random.RandomState(random_seed)
+            self.propensity_type = 'normal'
 
         def get_propensity(self, actions, features, targets):
             propensities = self.env.logging_policy(actions, self.env.start_mu, self.env.start_sigma)
@@ -178,3 +182,16 @@ class Advertising(Environment):
             propensities = self.get_propensity(actions, features, targets)
             return actions, propensities
             
+        def online_evaluation(self,env,random_seed):
+
+            rng = np.random.RandomState(random_seed)
+            contexts, targets = env.test_data
+            size = contexts.shape[0]
+            losses = []
+
+            for i in range(10):
+                sampled_actions = self.env.sample_logging_actions(len(targets))
+                losses += [env.get_losses_from_actions(targets, sampled_actions)]
+
+            losses_array = np.stack(losses, axis=0)
+            return losses_array.mean()

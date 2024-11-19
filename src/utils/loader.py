@@ -1,7 +1,10 @@
 from environment.advertising import Advertising
 from environment.pricing import Pricing
+from environment.tmc2007 import tmc2007
+from environment.yeast import yeast
 
 import numpy as np
+from scipy.stats import norm
 from sklearn.datasets import load_svmlight_file
 from sklearn.model_selection import train_test_split
 from sklearn.random_projection import GaussianRandomProjection
@@ -9,60 +12,40 @@ from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
 
 
-env_dico = {"advertising": Advertising, "pricing": Pricing}
+
+
+env_dico = {"advertising": Advertising, "pricing": Pricing, 'tmc2007/tmc2007': tmc2007, 'yeast/yeast': yeast}
 
 
 def get_env_by_name(name, random_seed=42):
     return env_dico[name](name=name, random_seed=random_seed)
 
 
-def load_dataset(
-    dataset_name,
-    test_size=0.25,
-    seed=0,
-    add_intercept=True,
-    scale=False,
-    reduce_dim: int = None,
-):
-    X_train, y_train_ = load_svmlight_file(dataset_name + "_train.svm", multilabel=True)
-    X_test, y_test_ = load_svmlight_file(dataset_name + "_test.svm", multilabel=True)
+def uniform_split(total_samples, M,n_0):
+    return [total_samples // M] * M
 
-    if reduce_dim is None and dataset_name in (
-        "tmc2007",
-        "rcv1_topics",
-    ):
-        reduce_dim = 300
-    if reduce_dim:
-        print("reducing dimension for %s dataset" % dataset_name)
-        fh = GaussianRandomProjection(n_components=reduce_dim)
-        X_train = fh.fit_transform(X_train)
-        X_test = fh.transform(X_test)
-    try:
-        X_train = np.array(X_train.todense())
-        X_test = np.array(X_test.todense())
-    except AttributeError:
-        pass
+def gaussian_split(total_samples, M,n_0):
+    # Generate M points from a Gaussian distribution
 
-    onehot_labeller = MultiLabelBinarizer()
-    y_train = onehot_labeller.fit_transform(y_train_).astype(int)
-    y_test = onehot_labeller.transform(y_test_).astype(int)
+    x = np.linspace(-3, 3, M + 1)  # M+1 points to create M intervals
 
-    X_all = np.vstack([X_train, X_test])
-    if add_intercept:
-        X_all = add_dummy_feature(X_all)
-    y_all = np.vstack([y_train, y_test])
+    cdf_values = norm.cdf(x)  # Get the CDF values for these points
+    cdf_values = cdf_values - cdf_values[0]  # Normalize to start from 0
+    cdf_values = cdf_values / cdf_values[-1]  # Normalize to end at 1
+    split_points = np.diff(cdf_values)  # Get the differences to create intervals
+    return (split_points * total_samples).astype(int)
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X_all, y_all, test_size=test_size, random_state=seed
-    )
+def doubling_split(total_samples, M,n_0):
+    return [n_0 * 2 ** i for i in range(M)]
 
-    if scale:
-        scaler = StandardScaler()
-        X_train = scaler.fit_transform(X_train)
-        X_test = scaler.transform(X_test)
 
-    labels = onehot_labeller.classes_.astype(int)
 
-    print("X_train:", X_train.shape, "y_train:", y_train.shape)
-
-    return X_train, y_train, X_test, y_test, labels
+def split_method(method,total_samples,M,n_0):
+    if method == "uniform":
+        return uniform_split(total_samples, M,n_0)
+    elif method == "gaussian":
+        return gaussian_split(total_samples, M,n_0)
+    elif method == "doubling":
+        return doubling_split(total_samples, M,n_0)
+    else:
+        raise ValueError("Unknown split method")

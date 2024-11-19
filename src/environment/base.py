@@ -57,6 +57,7 @@ class Environment(object):
         self.list_of_policies = []
         self.matrix_of_propensities = None
         self.number_of_rounds = 0
+        self.start = 0
 
     @abstractmethod
     def sample_contexts(self, n_sample,seed):
@@ -148,3 +149,5 @@ class Environment(object):
                 )
 
             self.matrix_of_propensities = matrix_of_propensities
+
+        self.start=self.start+n_samples

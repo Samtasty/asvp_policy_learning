@@ -10,6 +10,7 @@ import numpy as np
 
 from policy.base_policy import Policy
 from policy.continuous_policy import Continuous_Policy
+from policy.discrete_policy import DiscretePolicy
 
 class Estimator(object):
     """base class for all estimators
@@ -44,12 +45,23 @@ class Estimator(object):
         pass
 
 
-    def transform_weights(self,propensities,logged_propensities,losses):
-        if self.clipping_parameter:
-            return losses*(propensities/(logged_propensities+self.clipping_parameter*propensities))
-        else:
-            return losses*(propensities/logged_propensities)
-           
+    def transform_weights(self,propensities,logged_propensities,propensity_type):
+        if propensity_type == "normal":
+            if self.clipping_parameter:
+                return propensities/(logged_propensities+self.clipping_parameter*propensities)
+            else:
+                return propensities/logged_propensities
+        elif propensity_type == "logarithmic":
+            if self.clipping_parameter:
+                a=propensities-(logged_propensities+ self.clipping_parameter*propensities)
+                b=jnp.clip(a, -50, 50)
+                
+                return jnp.exp(b)
+            else:
+                a=propensities-logged_propensities
+                b=jnp.clip(a, -50, 50)
+                return jnp.exp(b)
+
         
 
     def objective_function(self,estimate):
@@ -61,7 +73,11 @@ class Estimator(object):
     def optimize(self,env, model, type, max_iter=1000, tol=1e-6, seed=42):
 
         def _loss(theta):
-            policy = Continuous_Policy(theta, type=type, contextual_model=model ,random_seed=seed)
+            if type == "normal" or type == "log_normal":
+                policy = Continuous_Policy(theta, type=type, contextual_model=model ,random_seed=seed)
+            else:
+
+                policy = DiscretePolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
             return self.loss_function(
                 policy,
                 env.list_of_features,

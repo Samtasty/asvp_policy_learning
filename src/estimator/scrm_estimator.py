@@ -45,5 +45,5 @@ class SCRM_Estimator(Estimator):
             actions_list[-1], features_list[-1], targets_list[-1]
         )
         logged_propens = logged_propensities[-1, : list_len_samples[-1], -1]
-        estimate = self.transform_weights(propens, logged_propens, losses_list[-1])
+        estimate = losses_list[-1]*self.transform_weights(propens, logged_propens,policy.propensity_type )
         return self.objective_function(estimate)

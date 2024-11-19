@@ -37,13 +37,14 @@ def normal(action, mu, sigma):
 
 
 class Continuous_Policy(Policy):
-    def __init__(self, parameter, type, contextual_model, random_seed):
+    def __init__(self, parameter, type, contextual_model, random_seed,epsilon=None,propensity_type=None):
         self.type = type
         self.contextual_model = contextual_model
         self.sigma = 1
         self.parameter = parameter
-        self.random_seed = random_seed
+        self.epsilon = epsilon
         self.rng = np.random.RandomState(random_seed)
+        self.propensity_type = 'normal'
 
     def create_start_parameter(self, env):
         d = env.dimension
@@ -77,3 +78,21 @@ class Continuous_Policy(Policy):
             )
             propensities = self.get_propensity(actions,features,targets)
             return actions, propensities
+        
+
+
+    def online_evaluation(self, env):
+
+    
+        
+        contexts, potentials = env.test_data
+        contextual_param = self.context_modelling( contexts)
+        size = contexts.shape[0]
+        losses = []
+
+        for i in range(10):
+            sampled_actions = self.rng.normal(contextual_param, env.logging_scale, size)
+            losses += [env.get_losses_from_actions(potentials, sampled_actions)]
+
+        losses_array = np.stack(losses, axis=0)
+        return np.mean(losses_array)
