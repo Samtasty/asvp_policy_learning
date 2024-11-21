@@ -112,6 +112,8 @@ for i, j in enumerate(list_of_samples):
 
     online_loss = new_policy.online_evaluation( env)
     loss_crm = loss_crm._value
+
+    print('loss_crm',loss_crm)
     regret = online_loss - optimal_loss
     scrm_m_loss_history.update(
         optimized_theta, online_loss, regret, loss_crm, cumulated_losses, 0.0, 0.0, j

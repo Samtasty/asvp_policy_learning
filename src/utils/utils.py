@@ -66,3 +66,9 @@ def skyline_evaluation(pi_star_determinist, dataset):
 
     return np.mean(losses)
 
+
+# def _check_configuration(datasetname, policy_type):
+#     if dataset_name == '' and 
+#         raise ValueError('Please provide a dataset name and policy type')
+#     elif :
+    
