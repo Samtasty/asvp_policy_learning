@@ -53,6 +53,8 @@ class Pricing(Environment):
         self.logging_scale = 0.5
         self.parameter_scale = 0.01
         self.param_dimension= self.dimension + 1
+
+        
         
 
     def get_functions(self, mode):
