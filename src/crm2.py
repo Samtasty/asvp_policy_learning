@@ -137,3 +137,4 @@ if __name__ == "__main__":
     parser.add_argument('--estimator', nargs="?", default='mis',  choices=['mis', 'mixt', 'ips'],
                         help='policy type')
     experiment(parser.parse_args())
+    

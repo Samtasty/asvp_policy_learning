@@ -48,7 +48,7 @@ class CRM_Estimator(Estimator):
             
             mis_propens = logged_propensities_matrix[i, :j, 0]
             loss_per_round.append(
-                self.transform_weights(propensities, mis_propens, losses_list[i])
+                losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type)
             )
         estimate = jnp.concatenate(loss_per_round)
         

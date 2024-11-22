@@ -3,6 +3,14 @@ from environment.pricing import Pricing
 from environment.tmc2007 import tmc2007
 from environment.yeast import yeast
 
+from estimator.crm_estimator import CRM_Estimator
+from estimator.mis_estimator import Mis_Estimator
+from estimator.mixture_estimator import MixtureEstimator
+from estimator.scrm_estimator import SCRM_Estimator
+
+from policy.continuous_policy import Continuous_Policy
+from policy.discrete_policy import DiscretePolicy
+
 import numpy as np
 from scipy.stats import norm
 from sklearn.datasets import load_svmlight_file
@@ -49,3 +57,24 @@ def split_method(method,total_samples,M,n_0):
         return doubling_split(total_samples, M,n_0)
     else:
         raise ValueError("Unknown split method")
+    
+
+
+dic_estimator = { 'mis': Mis_Estimator, 'crm': CRM_Estimator, 'scrm': SCRM_Estimator, 'mixt': MixtureEstimator}
+def get_estimator_by_name(name):
+    return dic_estimator[name]
+
+policy_dic = {"continuous": Continuous_Policy, "discrete": DiscretePolicy}
+def get_policy_from_type(name):
+    return policy_dic[name]
+
+
+def verify_settings(settings):
+    if settings["env_name"] in ["pricing", "advertising"]:
+        if settings["policy_type"] != "continuous":
+            raise ValueError("For 'pricing' or 'advertising' environments, the policy type should always be 'continuous'.")
+    
+    if settings["policy_type"] == "continuous":
+        if settings["pdf_type"] not in ["log_normal", "normal"]:
+            raise ValueError("For 'continuous' policy type, the pdf_type should always be either 'log_normal' or 'normal'.")
+

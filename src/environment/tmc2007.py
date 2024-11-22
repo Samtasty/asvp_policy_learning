@@ -54,6 +54,7 @@ class tmc2007(Environment):
         )
         self.dimension = (self.X_train.shape[1], self.y_train.shape[1])
         self.param_dimension = self.dimension
+        self.n_samples = self.X_train.shape[0]
 
     def make_baselines_skylines(
         self,
@@ -104,8 +105,10 @@ class tmc2007(Environment):
         return pi0, pistar
 
     def sample_contexts_targets(self, n_samples):
-        X = self.X_train[self.start : self.start + n_samples]
-        y = self.y_train[self.start : self.start + n_samples]
+        b=min(self.start + n_samples,self.n_samples)
+
+        X = self.X_train[self.start :b]
+        y = self.y_train[self.start : b]
 
         return X, y
 
