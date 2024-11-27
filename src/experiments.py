@@ -11,7 +11,7 @@ base_dir = os.path.join(os.getcwd(), "../..")
 sys.path.append(base_dir)
 
 from policy.base_policy import Policy
-from policy.continuous_policy import Continuous_Policy
+from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
 from utils.utils import display_experiment, dataset_split, online_evaluation
 from policy.models.contextual_modelling import ContextualModel
@@ -20,13 +20,14 @@ from utils.loader import (
     uniform_split,
     gaussian_split,
     doubling_split,
-    split_method,get_estimator_by_name,get_policy_from_type,verify_settings
+    split_method,get_estimator_by_name,get_policy_from_type,verify_settings,assessing_list_samples
 )
 from estimator.mixture_estimator import MixtureEstimator
 from estimator.crm_estimator import CRM_Estimator
 from estimator.mis_estimator import Mis_Estimator
-from estimator.scrm_estimator import SCRM_Estimator
+from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 from utils.logger import LossHistory
+from utils.utils import make_baselines_skylines
 import argparse
 
 def experiment(args):
@@ -95,11 +96,12 @@ def experiment(args):
         )
         optimal_loss = online_evaluation(optimal_theta, contextual_model, env, settings["seed"])
     else:
-        pi0, pistar = env.make_baselines_skylines(env.X_train, env.y_train)
+        pi0, pistar = make_baselines_skylines(env.X_train, env.y_train)
         optimal_loss = env.online_evaluation_star(pistar)
 
     # %%
     # Logging data
+    list_of_samples = assessing_list_samples(env,list_of_samples)
     for i, j in enumerate(list_of_samples):
         # sample data from the environment with the last policy
         env.update_round(j)
@@ -141,25 +143,99 @@ def experiment(args):
 
 
 
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='Run scripts for the evaluation of methods')
-    parser.add_argument('--n_0', nargs="?", type=int, default=100, help='initial number of samples')
-    parser.add_argument('--policy_type', nargs="?", default='discrete', choices=['discrete', 'continuous'], help='policy type')
-    parser.add_argument('--estimator', nargs="?", default='mis', choices=['mis', 'mixt', 'crm','scrm'], help='estimator type')
-    parser.add_argument('--contextual_modelling', nargs="?", default='linear', choices=['linear', 'polynomial'], help='contextual modelling type')
-    parser.add_argument('--data', nargs="?", default='geometrical', choices=['geometrical', 'other'], help='data type')
-    parser.add_argument('--M', nargs="?", type=int, default=5, help='number of splits')
-    parser.add_argument('--validation', nargs="?", type=bool, default=False, help='validation flag')
-    parser.add_argument('--pdf_type', nargs="?", default=None, help='PDF type')
-    parser.add_argument('--epsilon', nargs="?", type=float, default=0, help='epsilon value')
-    parser.add_argument('--clipping_parameter', nargs="?", type=float, default=1e-3, help='clipping parameter')
-    parser.add_argument('--lambda_', nargs="?", type=float, default=1e-4, help='lambda value')
-    parser.add_argument('--variance_penalty', nargs="?", type=bool, default=False, help='variance penalty flag')
-    parser.add_argument('--split', nargs="?", default='doubling',type=str ,choices=['doubling', 'uniform', 'gaussian'], help='split type')
-    parser.add_argument('--seed', nargs="?", type=int, default=42, help='seed value')
-    parser.add_argument('--env_name', nargs="?", default='yeast/yeast',choices=['yeast/yeast','pricing','tmc2007/tmc2007','advertising'], help='environment name')
-    parser.add_argument('--display', nargs="?", type=bool, default=False, help='display flag')
+    parser = argparse.ArgumentParser(
+        description="Run scripts for the evaluation of methods"
+    )
+    parser.add_argument(
+        "--n_0",
+        nargs="?",
+        type=int,
+        default=100,
+        help="initial number of samples",
+    )
+    parser.add_argument(
+        "--policy_type",
+        nargs="?",
+        default="discrete",
+        choices=["discrete", "continuous"],
+        help="policy type",
+    )
+    parser.add_argument(
+        "--estimator",
+        nargs="?",
+        default="mis",
+        choices=["mis", "mixt", "is", "sis"],
+        help="estimator type",
+    )
+    parser.add_argument(
+        "--contextual_modelling",
+        nargs="?",
+        default="linear",
+        choices=["linear", "polynomial"],
+        help="contextual modelling type",
+    )
+    parser.add_argument(
+        "--data",
+        nargs="?",
+        default="geometrical",
+        choices=["geometrical", "other"],
+        help="data type",
+    )
+    parser.add_argument(
+        "--M", nargs="?", type=int, default=5, help="number of splits"
+    )
+    parser.add_argument(
+        "--validation",
+        nargs="?",
+        type=bool,
+        default=False,
+        help="validation flag",
+    )
+    parser.add_argument("--pdf_type", nargs="?", default=None, help="PDF type")
+    parser.add_argument(
+        "--epsilon", nargs="?", type=float, default=0, help="epsilon value"
+    )
+    parser.add_argument(
+        "--clipping_parameter",
+        nargs="?",
+        type=float,
+        default=1e-3,
+        help="clipping parameter",
+    )
+    parser.add_argument(
+        "--lambda_", nargs="?", type=float, default=1e-4, help="lambda value"
+    )
+    parser.add_argument(
+        "--variance_penalty",
+        nargs="?",
+        type=bool,
+        default=False,
+        help="variance penalty flag",
+    )
+    parser.add_argument(
+        "--split",
+        nargs="?",
+        default="doubling",
+        type=str,
+        choices=["doubling", "uniform", "gaussian"],
+        help="split type",
+    )
+    parser.add_argument(
+        "--seed", nargs="?", type=int, default=42, help="seed value"
+    )
+    parser.add_argument(
+        "--env_name",
+        nargs="?",
+        default="yeast",
+        choices=["yeast", "pricing", "tmc2007", "advertising"],
+        help="environment name",
+    )
+    parser.add_argument(
+        "--display", nargs="?", type=bool, default=False, help="display flag"
+    )
 
     args = parser.parse_args()
     experiment(args)
-#%%    

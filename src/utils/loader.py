@@ -6,9 +6,9 @@ from environment.yeast import yeast
 from estimator.crm_estimator import CRM_Estimator
 from estimator.mis_estimator import Mis_Estimator
 from estimator.mixture_estimator import MixtureEstimator
-from estimator.scrm_estimator import SCRM_Estimator
+from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 
-from policy.continuous_policy import Continuous_Policy
+from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
 
 import numpy as np
@@ -22,7 +22,7 @@ from sklearn.preprocessing import add_dummy_feature
 
 
 
-env_dico = {"advertising": Advertising, "pricing": Pricing, 'tmc2007/tmc2007': tmc2007, 'yeast/yeast': yeast}
+env_dico = {"advertising": Advertising, "pricing": Pricing, 'tmc2007': tmc2007, 'yeast': yeast}
 
 
 def get_env_by_name(name, random_seed=42):
@@ -60,11 +60,11 @@ def split_method(method,total_samples,M,n_0):
     
 
 
-dic_estimator = { 'mis': Mis_Estimator, 'crm': CRM_Estimator, 'scrm': SCRM_Estimator, 'mixt': MixtureEstimator}
+dic_estimator = { 'mis': Mis_Estimator, 'is': CRM_Estimator, 'sis': SequentialImportanceSamplingEstimator, 'mixt': MixtureEstimator}
 def get_estimator_by_name(name):
     return dic_estimator[name]
 
-policy_dic = {"continuous": Continuous_Policy, "discrete": DiscretePolicy}
+policy_dic = {"continuous": ContinuousPolicy, "discrete": DiscretePolicy}
 def get_policy_from_type(name):
     return policy_dic[name]
 
@@ -77,4 +77,24 @@ def verify_settings(settings):
     if settings["policy_type"] == "continuous":
         if settings["pdf_type"] not in ["log_normal", "normal"]:
             raise ValueError("For 'continuous' policy type, the pdf_type should always be either 'log_normal' or 'normal'.")
+
+
+
+
+
+def assessing_list_samples(env,list_samples):
+    if env.name == "pricing" or env.name == "advertising":
+        return list_samples
+    else:
+        n=env.X_train.shape[0]
+        c=np.cumsum(list_samples)
+        if c[-1]<n:
+            return list_samples
+        else:
+
+            index=sum(c<n)-1
+            return list_samples[:index+1] + [n-c[index]]
+            
+
+        
 

@@ -47,6 +47,8 @@ class CRM_Estimator(Estimator):
             propensities = policy.get_propensity(actions_list[i], features_list[i],targets_list[i])
             
             mis_propens = logged_propensities_matrix[i, :j, 0]
+
+            print(self.transform_weights(propensities, mis_propens,policy.propensity_type))
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type)
             )

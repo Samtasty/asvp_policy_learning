@@ -2,10 +2,10 @@ import jax
 import jax.numpy as jnp
 
 from estimator.base_estimator import Estimator
-from policy.base_policy import Policy
 
 
-class SCRM_Estimator(Estimator):
+
+class SequentialImportanceSamplingEstimator(Estimator):
     """Estimator for the classical Multiple importance sampling method
 
     Args:
@@ -41,9 +41,9 @@ class SCRM_Estimator(Estimator):
 
         # self.policy.parameter = theta
         # policy = self.policy
-        propens = policy.get_propensity(
+        predictions = policy.get_propensity(
             actions_list[-1], features_list[-1], targets_list[-1]
         )
         logged_propens = logged_propensities[-1, : list_len_samples[-1], -1]
-        estimate = losses_list[-1]*self.transform_weights(propens, logged_propens,policy.propensity_type )
+        estimate = losses_list[-1]*self.transform_weights(predictions, logged_propens,policy.propensity_type )
         return self.objective_function(estimate)

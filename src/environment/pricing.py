@@ -58,6 +58,20 @@ class Pricing(Environment):
         
 
     def get_functions(self, mode):
+        """
+        Returns reward functions based on the specified mode.
+
+        Parameters
+        ----------
+        mode : str
+            Mode of the environment (e.g., "quadratic").
+
+        Returns
+        -------
+        tuple of callables
+            Functions `a` and `b` defining the reward structure.
+        """
+
         a = lambda z: 2 * z**2
         b = lambda z: 0.6 * z
         return a, b
@@ -73,7 +87,24 @@ class Pricing(Environment):
         return p
 
     def generate_data(self, n_samples):
-        """Setup the experiments and creates the data"""
+        """
+        Sets up experiments and generates data.
+
+        Parameters
+        ----------
+        n_samples : int
+            Number of samples to generate.
+
+        Returns
+        -------
+        tuple of np.ndarray
+            - Actions sampled by the logging policy.
+            - Contextual features.
+            - Loss values.
+            - Propensity scores for the actions.
+            - Target values.
+        """
+
         contexts, targets = self.sample_contexts_targets(n_samples)
         p = self.sample_logging_actions(targets)
         losses = self.get_losses_from_actions(targets, p)
@@ -81,32 +112,73 @@ class Pricing(Environment):
 
         return p, contexts, losses, propensities, targets
 
-    def get_logging_data(self, n_samples):
-
-        actions, contexts, losses, propensities, _ = self.generate_data(n_samples)
-        return actions, contexts, losses, propensities
 
     def sample_data(self, n_samples, index):
+
         _, contexts, _, _, targets = self.generate_data(n_samples)
         return contexts, targets
 
     def _get_targets(self, z):
         """
-        Args
-            z (np.array): group labels
+        Computes target values from context features.
 
+        Parameters
+        ----------
+        z : np.ndarray
+            Contextual features.
+
+        Returns
+        -------
+        np.ndarray
+            Target values computed as the mean of the first `l` dimensions.
         """
+
         return np.mean(z[:, : self.l], axis=1)
 
     def get_losses_from_actions(self, z_bar, actions):
+        """
+        Computes losses based on actions and target values.
+
+        Parameters
+        ----------
+        z_bar : np.ndarray
+            Target values.
+        actions : np.ndarray
+            Actions taken by the policy.
+
+        Returns
+        -------
+        np.ndarray
+            Loss values for each action-target pair.
+        """
+
         epsilon_noise = self.rng.normal(loc=np.zeros_like(z_bar), scale=1)
         losses = -(actions * (self.a(z_bar) - self.b(z_bar) * actions) + epsilon_noise)
         return np.minimum(losses, np.zeros_like(losses))
 
     def sample_losses(self, actions, contexts, targets):
+        """
+        Computes losses based on actions and target values.
+        """
         return self.get_losses_from_actions(targets, actions)
 
     def get_optimal_parameter(self, contextual_modelling):
+        """
+        Computes the optimal parameter for a given contextual modeling method.
+
+        Parameters
+        ----------
+        contextual_modelling : str
+            The type of contextual modeling to use (e.g., "linear", 
+            "polynomial").
+
+        Returns
+        -------
+        tuple
+            - Optimal parameters as a numpy array.
+            - Fitted RidgeCV model.
+        """
+
         z, z_bar = self.sample_data(10000, 0)
         pistar_determinist = RidgeCV(alphas=[1e-3, 1e-2, 1e-1, 1])
         optimal_prices = self.a(z_bar) / (2 * self.b(z_bar))
@@ -126,8 +198,10 @@ class Pricing(Environment):
         )
 
     class LoggingPolicy:
-        def __init__(self, outer_instance,random_seed):
-            self.outer_instance = outer_instance
+        """Logging Policy of the environment
+        """
+        def __init__(self, env,random_seed):
+            self.env = env
             self.rng = np.random.RandomState(random_seed)
             self.propensity_type = 'normal'
             
@@ -136,11 +210,11 @@ class Pricing(Environment):
         def get_propensity(self, actions, features, targets):
         
 
-                return norm(loc=targets, scale=self.outer_instance.std).pdf(actions)
+                return norm(loc=targets, scale=self.env.std).pdf(actions)
 
         def get_actions_and_propensities(self, features, targets):
             
-            actions = self.outer_instance.sample_logging_actions(targets)
+            actions = self.env.sample_logging_actions(targets)
             propensities = self.get_propensity(actions, features, targets)
             return actions, propensities
         

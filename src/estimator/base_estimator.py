@@ -9,7 +9,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from policy.base_policy import Policy
-from policy.continuous_policy import Continuous_Policy
+from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
 
 class Estimator(object):
@@ -62,6 +62,7 @@ class Estimator(object):
                 b=jnp.clip(a, -50, 50)
                 return jnp.exp(b)
 
+
         
 
     def objective_function(self,estimate):
@@ -74,7 +75,7 @@ class Estimator(object):
 
         def _loss(theta):
             if type == "normal" or type == "log_normal":
-                policy = Continuous_Policy(theta, type=type, contextual_model=model ,random_seed=seed)
+                policy = ContinuousPolicy(theta, type=type, contextual_model=model ,random_seed=seed)
             else:
 
                 policy = DiscretePolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)

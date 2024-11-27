@@ -88,7 +88,24 @@ class Advertising(Environment):
         return actions
 
     def generate_data(self, n_samples):
-        """Setup the experiments and creates the data"""
+        """
+        Sets up experiments and generates data.
+
+        Parameters
+        ----------
+        n_samples : int
+            Number of samples to generate.
+
+        Returns
+        -------
+        tuple of np.ndarray
+            - Actions sampled by the logging policy.
+            - Contextual features.
+            - Loss values.
+            - Propensity scores for the actions.
+            - Target values.
+        """
+
         contexts, targets = self.sample_contexts_targets(n_samples)
 
         actions = self.sample_logging_actions(n_samples)
@@ -163,6 +180,8 @@ class Advertising(Environment):
         )
 
     class LoggingPolicy:
+        """Logging policy for the environment
+        """
         def __init__(self, env,random_seed):
 
             

@@ -38,13 +38,13 @@ class MixtureEstimator(Estimator):
 
         loss_per_round = []
         for i, j in enumerate(list_len_samples):
-            propensities = policy.get_propensity(
+            predictions = policy.get_propensity(
                 actions_list[i], features_list[i], targets_list[i]
             )
 
             mixt_propens = logged_propensities_matrix[i, :j, :] @ freq_len_samples
             loss_per_round.append(
-                losses_list[i]*self.transform_weights(propensities, mixt_propens,policy.propensity_type )
+                losses_list[i]*self.transform_weights(predictions, mixt_propens,policy.propensity_type )
             )
         estimate = jnp.concatenate(loss_per_round)
         return self.objective_function(estimate)

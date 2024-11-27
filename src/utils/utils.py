@@ -2,6 +2,11 @@ import numpy as np
 import os
 import sys
 
+from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
+from sklearn.multioutput import MultiOutputClassifier
+from sklearn.neural_network import MLPClassifier
+
+
 
 def display_experiment(random_seed, dataset, name):
     print(
@@ -72,3 +77,99 @@ def skyline_evaluation(pi_star_determinist, dataset):
 #         raise ValueError('Please provide a dataset name and policy type')
 #     elif :
     
+
+
+
+class OneClassRobustLogisticRegression(LogisticRegression):
+    def fit(self, X, y, sample_weight=None):
+        try:
+            LogisticRegression.fit(self, X, y, sample_weight)
+            return self
+        except ValueError as exc:
+            print("WARN: training set has only positive examples")
+            self.coef_ = np.zeros(((1, X.shape[1])))
+            return self
+
+    def predict_proba(self, X):
+        if len(self.classes_) == 1:
+            return np.ones((X.shape[0], 2))
+        return LogisticRegression.predict_proba(self, X)
+    
+
+
+def make_baselines_skylines(
+    X_train,
+    y_train,
+    bonus: float = None,
+    mlp=False,
+    n_jobs=4,
+    skip_skyline = False):
+    """
+        Creates baseline and skyline models for policy evaluation.
+
+        Parameters
+        ----------
+        X_train : np.ndarray
+            Training data for contexts.
+        y_train : np.ndarray
+            Training data for targets.
+        bonus : float, optional
+            Adjustment factor for baseline model coefficients (default is None).
+        mlp : bool, optional
+            Whether to use a multi-layer perceptron for modeling (default is 
+            False).
+        n_jobs : int, optional
+            Number of parallel jobs for model training (default is 4).
+        skip_skyline : bool, optional
+            Whether to skip the skyline model creation (default is False).
+
+        Returns
+        -------
+        tuple
+            - Baseline model (`pi0`).
+            - Skyline model (`pistar`), or None if `skip_skyline` is True.
+        """
+
+
+
+
+
+
+
+    if mlp:
+        base_clf = MLPClassifier(
+            hidden_layer_sizes=(
+                500,
+                100,
+                40,
+                10,
+            )
+        )
+        pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
+    else:
+        base_clf = LogisticRegressionCV(max_iter=10000, n_jobs=6)
+        pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
+    if skip_skyline:
+        pistar = None
+    else:
+        try:
+            pistar.fit(X_train, y_train)
+        except ValueError as exc:
+            base_clf = OneClassRobustLogisticRegression()
+            pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
+            pistar.fit(X_train, y_train)
+
+    n_0 = int(len(X_train) * 0.05)
+    # print('learning pi0 on', n_0, 'data points')
+    X_0 = X_train[-n_0:, :]
+    y_0 = y_train[-n_0:, :]
+    pi0 = MultiOutputClassifier(OneClassRobustLogisticRegression(), n_jobs=n_jobs)
+    pi0.fit(X_0, y_0)
+
+    # making sure every class has non-zero proba and pi0 is not too good
+    if bonus is None:
+        bonus = 4
+    for i in range(y_train.shape[1]):
+        pi0.estimators_[i].coef_ = pi0.estimators_[i].coef_ + bonus
+
+    return pi0, pistar

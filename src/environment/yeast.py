@@ -12,6 +12,8 @@ from sklearn.random_projection import GaussianRandomProjection
 from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
 
+from utils.utils import make_baselines_skylines
+
 import jax.numpy as jnp
 
 #
@@ -56,53 +58,6 @@ class yeast(Environment):
         self.param_dimension = self.dimension
         self.n_samples = self.X_train.shape[0]
 
-    def make_baselines_skylines(
-        self,
-        X_train,
-        y_train,
-        bonus: float = None,
-        mlp=False,
-        n_jobs=4,
-        skip_skyline: bool = False,
-    ):
-
-        if mlp:
-            base_clf = MLPClassifier(
-                hidden_layer_sizes=(
-                    500,
-                    100,
-                    40,
-                    10,
-                )
-            )
-            pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-        else:
-            base_clf = LogisticRegressionCV(max_iter=10000, n_jobs=6)
-            pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-        if skip_skyline:
-            pistar = None
-        else:
-            try:
-                pistar.fit(X_train, y_train)
-            except ValueError as exc:
-                base_clf = OneClassRobustLogisticRegression()
-                pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-                pistar.fit(X_train, y_train)
-
-        n_0 = int(len(X_train) * 0.05)
-        # print('learning pi0 on', n_0, 'data points')
-        X_0 = X_train[-n_0:, :]
-        y_0 = y_train[-n_0:, :]
-        pi0 = MultiOutputClassifier(OneClassRobustLogisticRegression(), n_jobs=n_jobs)
-        pi0.fit(X_0, y_0)
-
-        # making sure every class has non-zero proba and pi0 is not too good
-        if bonus is None:
-            bonus = 4
-        for i in range(y_train.shape[1]):
-            pi0.estimators_[i].coef_ = pi0.estimators_[i].coef_ + bonus
-
-        return pi0, pistar
 
     def sample_contexts_targets(self, n_samples):
         b=min(self.start + n_samples, self.n_samples)
@@ -112,6 +67,26 @@ class yeast(Environment):
         return X, y
 
     def sample_losses(self, actions, contexts, targets):
+        """
+        Computes losses based on actions and target values.
+
+        Parameters
+        ----------
+        actions : np.ndarray
+            Actions taken by the policy.
+        contexts : np.ndarray
+            Contextual features corresponding to the actions.
+        targets : np.ndarray
+            Target values to compare against actions.
+
+        Returns
+        -------
+        np.ndarray
+            Loss values for each action-target pair.
+        """
+
+
+
         n = actions.shape[0]
         k = actions.shape[1]
         rewards = (1 - np.logical_xor(actions, targets)).sum(axis=1).reshape((-1,))
@@ -119,6 +94,8 @@ class yeast(Environment):
         return (k - rewards)
     
     def online_evaluation_star(self,pi_star):
+
+
         contexts, targets = self.X_test, self.y_test
         predictions = pi_star.predict_proba(contexts)
         predictions = np.array([_[:, 1] for _ in predictions]).T
@@ -129,10 +106,12 @@ class yeast(Environment):
         return (fn + fp) / (targets.shape[0] * targets.shape[1])
 
     class LoggingPolicy:
+        """The Logging Policy of the environment 
+        """
         def __init__(self, env, random_seed):
             self.env = env
             self.pi0, _ = make_baselines_skylines(
-                env, bonus=None, mlp=False, n_jobs=4, skip_skyline=False
+                env.X_train,env.y_train, bonus=None, mlp=False, n_jobs=4, skip_skyline=False
             )
             self.rng = np.random.RandomState(random_seed)
             self.propensity_type ='logarithmic'
@@ -154,11 +133,14 @@ class yeast(Environment):
             propensities[zero_chosen] = 1 - sampling_probas[zero_chosen]
             log_propensities = jnp.log(propensities).sum(axis=1)
 
-            
-
-            return log_propensities
+            if self.propensity_type == "logarithmic":
+                return log_propensities
+            else:
+                propensities = jnp.exp(log_propensities)
+                return propensities
 
         def get_actions_and_propensities(self, features, targets):
+
             """Return actions and associated propensities given features and targets
 
             Args:
@@ -177,11 +159,25 @@ class yeast(Environment):
             propensities[zero_chosen] = 1 - probas[zero_chosen]
             log_propensities = jnp.log(propensities).sum(axis=1)
 
+            if self.propensity_type == "logarithmic":
+                return actions, log_propensities
+            else:
+                propensities = jnp.exp(log_propensities)
+
             
 
-            return actions, log_propensities
+                return actions, propensities
 
         def online_evaluation(self, env):
+            """Evaluate the Logging Policy
+
+            Args:
+                env (Environment): Environment object with test data.
+
+            Returns:
+                _type_: the baseline evaluation
+            """
+
             contexts, targets = env.X_test, env.y_test
             predictions = self.pi0.predict_proba(contexts)
             predictions = np.array([_[:, 1] for _ in predictions]).T
@@ -191,70 +187,6 @@ class yeast(Environment):
             fn = (1 - predictions[idx]).sum()
             return (fn + fp) / (targets.shape[0] * targets.shape[1])
         
-
-
-class OneClassRobustLogisticRegression(LogisticRegression):
-    def fit(self, X, y, sample_weight=None):
-        try:
-            LogisticRegression.fit(self, X, y, sample_weight)
-            return self
-        except ValueError as exc:
-            print("WARN: training set has only positive examples")
-            self.coef_ = np.zeros(((1, X.shape[1])))
-            return self
-
-    def predict_proba(self, X):
-        if len(self.classes_) == 1:
-            return np.ones((X.shape[0], 2))
-        return LogisticRegression.predict_proba(self, X)
-
-
-def make_baselines_skylines(
-    env,
-    bonus: float = None,
-    mlp=False,
-    n_jobs=4,
-    skip_skyline: bool = False,
-):
-
-    if mlp:
-        base_clf = MLPClassifier(
-            hidden_layer_sizes=(
-                500,
-                100,
-                40,
-                10,
-            )
-        )
-        pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-    else:
-        base_clf = LogisticRegressionCV(max_iter=10000, n_jobs=6)
-        pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-    if skip_skyline:
-        pistar = None
-    else:
-        try:
-            pistar.fit(env.X_train, env.y_train)
-        except ValueError as exc:
-            base_clf = OneClassRobustLogisticRegression()
-            pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
-            pistar.fit(env.X_train, env.y_train)
-
-    n_0 = int(len(env.X_train) * 0.05)
-    # print('learning pi0 on', n_0, 'data points')
-    X_0 = env.X_train[-n_0:, :]
-    y_0 = env.y_train[-n_0:, :]
-    pi0 = MultiOutputClassifier(OneClassRobustLogisticRegression(), n_jobs=n_jobs)
-    pi0.fit(X_0, y_0)
-
-    # making sure every class has non-zero proba and pi0 is not too good
-    if bonus is None:
-        bonus = 4
-    for i in range(env.y_train.shape[1]):
-        pi0.estimators_[i].coef_ = pi0.estimators_[i].coef_ + bonus
-
-    return pi0, pistar
-
 
 
 
@@ -267,9 +199,9 @@ def load_dataset(
     scale=False,
     reduce_dim: int = None,
 ):
-    X_train, y_train_ = load_svmlight_file(dataset_name + "_train.svm", multilabel=True)
-    X_test, y_test_ = load_svmlight_file(dataset_name + "_test.svm", multilabel=True)
-
+    X_train, y_train_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name + "_train.svm", multilabel=True)
+    X_test, y_test_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name +"_test.svm", multilabel=True)
+#%%
     if reduce_dim is None and dataset_name in (
         "tmc2007",
         "rcv1_topics",

@@ -8,9 +8,27 @@ import jax.numpy as jnp
 from jax.scipy.special import expit as jexpit
 
 
-
 class DiscretePolicy(Policy):
-    def __init__(self, parameter, random_seed,epsilon=0,type=None,contextual_model=None,propensity_type='logarithmic'):
+    """A class representing a discrete policy.
+
+    Args:
+        parameter (ndarray): Policy parameters.
+        random_seed (int): Seed for random number generation.
+        epsilon (float, optional): Exploration-exploitation trade-off.
+        type (str, optional): Distribution Law of the policy, in a discrete setting the distribution isn't defined analytically .
+        contextual_model (object, optional): Model for contextual parameters, also None in a discrete setting.
+        propensity_type (str, optional):  Are we using a log trick to treat the propensity ('normal' or 'logarithmic')
+    """
+
+    def __init__(
+        self,
+        parameter,
+        random_seed,
+        epsilon=0,
+        type=None,
+        contextual_model=None,
+        propensity_type="logarithmic",
+    ):
         super().__init__()
         self.parameter = parameter
         self.random_seed = random_seed
@@ -28,8 +46,7 @@ class DiscretePolicy(Policy):
     def context_modelling(self, features):
         pass
 
-
-    def get_propensity(self, actions,features,targets):
+    def get_propensity(self, actions, features, targets):
         """Returns the probability of selecting an action given the state
 
         Args:
@@ -39,21 +56,38 @@ class DiscretePolicy(Policy):
         # Implement the logic to select an action based on the state
 
         wx = jnp.dot(features, self.parameter)
-        unif_wx= jnp.dot(features, jnp.zeros_like(self.parameter))
+        unif_wx = jnp.dot(features, jnp.zeros_like(self.parameter))
         actions_sign = 2 * actions - 1
-        sigm = (1-self.epsilon)*jexpit(actions_sign * wx)+self.epsilon*jexpit(actions_sign * unif_wx)
-        log_sum = jnp.log(sigm).sum(axis=1)
+        sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
+            actions_sign * unif_wx
+        )
+        log_propensities = jnp.log(sigm).sum(axis=1)
+        if self.propensity_type == "logarithmic":
 
-
-        return log_sum
+            return log_propensities
+        else:
+            propensities = jnp.exp(log_propensities)
+            return propensities
 
     def get_actions_and_propensities(self, features, targets):
+        """Generate actions and their associated propensities.
+
+        Args:
+            features (ndarray): Contextual features.
+            targets (ndarray): Target values.
+
+        Returns:
+            tuple: Actions and their log-propensities.
+        """
+
         n, k = features.shape[0], targets.shape[1]
         wx = jnp.dot(features, self.parameter)
 
-        unif_wx= jnp.dot(features, jnp.zeros_like(self.parameter))
+        unif_wx = jnp.dot(features, jnp.zeros_like(self.parameter))
         actions_sign = jnp.array(2 * targets - 1)
-        sigm = (1-self.epsilon)*jexpit(actions_sign * wx)+self.epsilon*jexpit(actions_sign * unif_wx)
+        sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
+            actions_sign * unif_wx
+        )
 
         # get actions
         actions = (self.rng.uniform(size=(n, k)) < sigm).astype(int)
@@ -64,26 +98,31 @@ class DiscretePolicy(Policy):
 
         log_propensities = jnp.log(propensities).sum(axis=1)
 
-        
-        return actions, log_propensities
+        if self.propensity_type == "logarithmic":
 
-        """Return actions and associated propensities given features and targets
-
-        Args:
-            features (_type_): _description_
-
-            targets (_type_): _description_
-        """
-        # Implement the logic to update the policy based on the experience
+            return actions, log_propensities
+        else:
+            propensities = jnp.exp(log_propensities)
+            return actions, propensities
 
     def online_evaluation(self, env):
+        """Perform online evaluation of the policy.
+
+        Args:
+            env (Environment): Environment object with test data.
+
+        Returns:
+            float: Average propensity across the test data.
+        """
+
         contexts, targets = env.X_test, env.y_test
         y_invert = 1 - targets
 
         wx = jnp.dot(contexts, self.parameter)
-        unif_wx= jnp.dot(contexts, jnp.zeros_like(self.parameter))
+        unif_wx = jnp.dot(contexts, jnp.zeros_like(self.parameter))
         actions_sign = 2 * y_invert - 1
-        sigm = (1-self.epsilon)*jexpit(actions_sign * wx)+self.epsilon*jexpit(actions_sign * unif_wx)
+        sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
+            actions_sign * unif_wx
+        )
 
-        
         return sigm.sum() / (targets.shape[1] * targets.shape[0])
