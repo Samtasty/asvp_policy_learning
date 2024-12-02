@@ -1,10 +1,10 @@
-from environment.advertising import Advertising
-from environment.pricing import Pricing
-from environment.tmc2007 import tmc2007
-from environment.yeast import yeast
+from environment.env_advertising import Advertising
+from environment.env_pricing import Pricing
+from environment.env_tmc2007 import tmc2007
+from environment.env_yeast import yeast
 
-from estimator.crm_estimator import CRM_Estimator
-from estimator.mis_estimator import Mis_Estimator
+from estimator.is_estimator import ImportanceSamplingEstimator
+from estimator.mis_estimator import MultipleImportanceSamplingEstimator
 from estimator.mixture_estimator import MixtureEstimator
 from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 
@@ -60,7 +60,7 @@ def split_method(method,total_samples,M,n_0):
     
 
 
-dic_estimator = { 'mis': Mis_Estimator, 'is': CRM_Estimator, 'sis': SequentialImportanceSamplingEstimator, 'mixt': MixtureEstimator}
+dic_estimator = { 'mis': MultipleImportanceSamplingEstimator, 'is': ImportanceSamplingEstimator, 'sis': SequentialImportanceSamplingEstimator, 'mixt': MixtureEstimator}
 def get_estimator_by_name(name):
     return dic_estimator[name]
 

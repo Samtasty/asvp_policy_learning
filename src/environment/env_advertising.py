@@ -18,7 +18,7 @@ sys.path.append(base_dir)
 import numpy as np
 
 #
-from environment.base import Environment
+from environment.env_base import Environment
 
 
 class Advertising(Environment):
@@ -44,7 +44,7 @@ class Advertising(Environment):
         self.dimension = 2
         # self.n_samples = n_samples
         self.start_mean = 2.0
-        self.start_std = 1
+        self.start_std = 0.3
         self.start_sigma = np.sqrt(np.log(self.start_std**2 / self.start_mean**2 + 1))
         self.start_mu = np.log(self.start_mean) - self.start_sigma**2 / 2
         self.mus = [3, 1, 0.1]
@@ -81,9 +81,15 @@ class Advertising(Environment):
 
         return np.abs(targets)
 
+    # def sample_logging_actions(self, n_samples):
+    #     actions=self.rng.lognormal(
+    #         mean=self.start_mu, sigma=self.start_sigma, size=n_samples )
+        
+    #     return actions
+
     def sample_logging_actions(self, n_samples):
-        actions=self.rng.lognormal(
-            mean=self.start_mu, sigma=self.start_sigma, size=n_samples )
+        actions=self.rng.normal(
+            loc=self.start_mean, scale=self.start_std, size=n_samples )
         
         return actions
 
@@ -110,20 +116,31 @@ class Advertising(Environment):
 
         actions = self.sample_logging_actions(n_samples)
         losses = self.get_losses_from_actions(targets, actions)
-        propensities = self.logging_policy(actions, self.start_mu, self.start_sigma)
+        propensities = self.logging_policy(actions, self.start_mean, self.start_std)
         return actions, contexts, losses, propensities, targets
 
     @staticmethod
+    # def logging_policy(action, mu, sigma):
+    #     """Log-normal distribution PDF policy
+
+    #     Args:
+    #         action (np.array)
+    #         mu (np.array): parameter of log normal pdf
+    #         sigma (np.array): parameter of log normal pdf
+    #     """
+    #     return jnp.exp(-((jnp.log(action) - mu) ** 2) / (2 * sigma**2)) / (
+    #         action * sigma * jnp.sqrt(2 * jnp.pi)
+    #     )
     def logging_policy(action, mu, sigma):
-        """Log-normal distribution PDF policy
+        """Normal distribution PDF policy
 
         Args:
             action (np.array)
-            mu (np.array): parameter of log normal pdf
-            sigma (np.array): parameter of log normal pdf
+            mu (np.array): parameter of normal pdf
+            sigma (np.array): parameter of normal pdf
         """
-        return jnp.exp(-((jnp.log(action) - mu) ** 2) / (2 * sigma**2)) / (
-            action * sigma * jnp.sqrt(2 * jnp.pi)
+        return jnp.exp(-((action - mu) ** 2) / (2 * sigma**2)) / (
+            sigma * jnp.sqrt(2 * jnp.pi)
         )
 
     def get_logging_data(self, n_samples):
@@ -191,7 +208,7 @@ class Advertising(Environment):
             self.propensity_type = 'normal'
 
         def get_propensity(self, actions, features, targets):
-            propensities = self.env.logging_policy(actions, self.env.start_mu, self.env.start_sigma)
+            propensities = self.env.logging_policy(actions, self.env.start_mean, self.env.start_std)
             return propensities
         
         def get_actions_and_propensities(self, features, targets):
@@ -214,3 +231,4 @@ class Advertising(Environment):
 
             losses_array = np.stack(losses, axis=0)
             return losses_array.mean()
+

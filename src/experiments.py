@@ -23,8 +23,8 @@ from utils.loader import (
     split_method,get_estimator_by_name,get_policy_from_type,verify_settings,assessing_list_samples
 )
 from estimator.mixture_estimator import MixtureEstimator
-from estimator.crm_estimator import CRM_Estimator
-from estimator.mis_estimator import Mis_Estimator
+from estimator.is_estimator import ImportanceSamplingEstimator
+from estimator.mis_estimator import MultipleImportanceSamplingEstimator
 from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 from utils.logger import LossHistory
 from utils.utils import make_baselines_skylines
@@ -77,6 +77,8 @@ def experiment(args):
         random_seed=settings["seed"],
         type=settings["pdf_type"],
         epsilon=settings["epsilon"],
+        sigma=env.logging_scale,
+        log_sigma=env.start_sigma
     )
 
     # create the logging policy associated to the environment
@@ -120,11 +122,26 @@ def experiment(args):
             random_seed=i,
             type=settings["pdf_type"],
             epsilon=settings["epsilon"],
+            sigma=env.logging_scale,
+            log_sigma=env.start_sigma
         )
 
         # add the new policy to the list of policies used in the environment
-        if settings['estimator']=='crm':
-            env.add_policy(behavior_policy)
+        
+        #for IS estimator, we need to add the behavior policy to the list of policies
+        if settings['estimator']=='is':
+            beha_policy=get_policy_from_type(settings['policy_type'])(
+            parameter=jnp.ones(env.param_dimension)*env.parameter_scale,
+            contextual_model=contextual_model,
+            random_seed=i,
+            type=settings["pdf_type"],
+            epsilon=settings["epsilon"],
+            sigma=env.logging_scale,
+            log_sigma=env.start_sigma
+        )
+            env.add_policy(beha_policy)
+
+            #before env.add_policy(behavior_policy)
         else:    
             env.add_policy(new_policy)
 

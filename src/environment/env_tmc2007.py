@@ -12,15 +12,15 @@ from sklearn.random_projection import GaussianRandomProjection
 from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
 
-from utils.utils import make_baselines_skylines
-
 import jax.numpy as jnp
 
+from utils.utils import make_baselines_skylines
+
 #
-from environment.base import Environment
+from environment.env_base import Environment
 
 
-class yeast(Environment):
+class tmc2007(Environment):
     """Parent class for Data"""
 
     def __init__(self, name, mode="quadratic", test_size=0.25, **kw):
@@ -39,7 +39,7 @@ class yeast(Environment):
         Note:
             Setup done in auxiliary private method
         """
-        super(yeast, self).__init__(**kw)
+        super(tmc2007, self).__init__(**kw)
         self.name = name
         self.test_size = test_size
         self.l = 3
@@ -49,7 +49,7 @@ class yeast(Environment):
         self.logging_scale = 0.5
         self.parameter_scale = 0.01
         self.X_train, self.y_train, self.X_test, self.y_test, _ = load_dataset(
-            self.name, self.test_size, reduce_dim=None
+            self.name, self.test_size, reduce_dim=300
         )
         self.X_all, self.y_all = np.vstack([self.X_train, self.X_test]), np.vstack(
             [self.y_train, self.y_test]
@@ -57,10 +57,11 @@ class yeast(Environment):
         self.dimension = (self.X_train.shape[1], self.y_train.shape[1])
         self.param_dimension = self.dimension
         self.n_samples = self.X_train.shape[0]
-
+        self.start_sigma = None
 
     def sample_contexts_targets(self, n_samples):
-        b=min(self.start + n_samples, self.n_samples)
+        b = min(self.start + n_samples, self.n_samples)
+
         X = self.X_train[self.start : b]
         y = self.y_train[self.start : b]
 
@@ -85,17 +86,13 @@ class yeast(Environment):
             Loss values for each action-target pair.
         """
 
-
-
         n = actions.shape[0]
         k = actions.shape[1]
         rewards = (1 - np.logical_xor(actions, targets)).sum(axis=1).reshape((-1,))
 
-        return (k - rewards)
-    
-    def online_evaluation_star(self,pi_star):
+        return k - rewards
 
-
+    def online_evaluation_star(self, pi_star):
         contexts, targets = self.X_test, self.y_test
         predictions = pi_star.predict_proba(contexts)
         predictions = np.array([_[:, 1] for _ in predictions]).T
@@ -106,15 +103,18 @@ class yeast(Environment):
         return (fn + fp) / (targets.shape[0] * targets.shape[1])
 
     class LoggingPolicy:
-        """The Logging Policy of the environment 
-        """
         def __init__(self, env, random_seed):
             self.env = env
             self.pi0, _ = make_baselines_skylines(
-                env.X_train,env.y_train, bonus=None, mlp=False, n_jobs=4, skip_skyline=False
+                env.X_train,
+                env.y_train,
+                bonus=None,
+                mlp=False,
+                n_jobs=4,
+                skip_skyline=False,
             )
             self.rng = np.random.RandomState(random_seed)
-            self.propensity_type ='logarithmic'
+            self.propensity_type = "logarithmic"
 
         def get_propensity(self, actions, features, targets):
             """Returns the probability of selecting an action given the state
@@ -124,7 +124,7 @@ class yeast(Environment):
                 actions (array): array of actions
             """
             # Implement the logic to select an action based on the state
-            
+
             sampling_probas = np.array(
                 [_[:, 1] for _ in self.pi0.predict_proba(features)]
             ).T
@@ -140,7 +140,6 @@ class yeast(Environment):
                 return propensities
 
         def get_actions_and_propensities(self, features, targets):
-
             """Return actions and associated propensities given features and targets
 
             Args:
@@ -164,8 +163,6 @@ class yeast(Environment):
             else:
                 propensities = jnp.exp(log_propensities)
 
-            
-
                 return actions, propensities
 
         def online_evaluation(self, env):
@@ -177,7 +174,6 @@ class yeast(Environment):
             Returns:
                 _type_: the baseline evaluation
             """
-
             contexts, targets = env.X_test, env.y_test
             predictions = self.pi0.predict_proba(contexts)
             predictions = np.array([_[:, 1] for _ in predictions]).T
@@ -186,7 +182,7 @@ class yeast(Environment):
             idx = np.where(targets == 1)
             fn = (1 - predictions[idx]).sum()
             return (fn + fp) / (targets.shape[0] * targets.shape[1])
-        
+
 
 
 

@@ -19,7 +19,7 @@ sys.path.append(base_dir)
 import numpy as np
 
 #
-from environment.base import Environment
+from environment.env_base import Environment
 
 
 class Pricing(Environment):
@@ -45,14 +45,17 @@ class Pricing(Environment):
         self.name = name
         self.dimension = 10
         self.l = 3
-        self.start_mean = 2.0
+        self.start_std = 0.5
+        self.start_mean = 1.5
+        self.start_sigma = np.sqrt(np.log(self.start_std**2 / self.start_mean**2 + 1))
+        self.start_mu = np.log(self.start_mean) - self.start_sigma**2 / 2
         self.mode = mode
         self.a, self.b = self.get_functions(self.mode)
-        self.std = 1
         self.test_data = self.sample_data(10000, 0)
-        self.logging_scale = 0.5
         self.parameter_scale = 0.01
         self.param_dimension= self.dimension + 1
+        self.start_sigma= None
+        self.logging_scale = 0.5
 
         
         
@@ -83,7 +86,7 @@ class Pricing(Environment):
         return X, v
 
     def sample_logging_actions(self, targets):
-        p = self.rng.normal(loc=targets, scale=self.std)
+        p = self.rng.normal(loc=targets, scale=self.start_std)
         return p
 
     def generate_data(self, n_samples):
@@ -108,7 +111,7 @@ class Pricing(Environment):
         contexts, targets = self.sample_contexts_targets(n_samples)
         p = self.sample_logging_actions(targets)
         losses = self.get_losses_from_actions(targets, p)
-        propensities = norm(loc=targets, scale=self.std).pdf(p)
+        propensities = norm(loc=targets, scale=self.start_std).pdf(p)
 
         return p, contexts, losses, propensities, targets
 
@@ -210,7 +213,7 @@ class Pricing(Environment):
         def get_propensity(self, actions, features, targets):
         
 
-                return norm(loc=targets, scale=self.env.std).pdf(actions)
+                return norm(loc=targets, scale=self.env.start_std).pdf(actions)
 
         def get_actions_and_propensities(self, features, targets):
             
@@ -225,7 +228,7 @@ class Pricing(Environment):
             losses = []
 
             for i in range(10):
-                sampled_actions = env.sample_logging_actions(targets)
+                sampled_actions = env.rng.normal(loc=targets, scale=env.logging_scale)
                 losses += [env.get_losses_from_actions(targets, sampled_actions)]
 
             losses_array = np.stack(losses, axis=0)

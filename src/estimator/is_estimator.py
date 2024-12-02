@@ -6,7 +6,7 @@ from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
 
 
-class CRM_Estimator(Estimator):
+class ImportanceSamplingEstimator(Estimator):
     """Estimator for the classical Multiple importance sampling method
 
     Args:
@@ -48,7 +48,7 @@ class CRM_Estimator(Estimator):
             
             mis_propens = logged_propensities_matrix[i, :j, 0]
 
-            print(self.transform_weights(propensities, mis_propens,policy.propensity_type))
+            
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type)
             )

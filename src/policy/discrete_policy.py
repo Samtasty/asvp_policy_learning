@@ -25,6 +25,8 @@ class DiscretePolicy(Policy):
         parameter,
         random_seed,
         epsilon=0,
+        sigma=None,
+        log_sigma=None,
         type=None,
         contextual_model=None,
         propensity_type="logarithmic",
@@ -37,6 +39,9 @@ class DiscretePolicy(Policy):
         self.type = type
         self.contextual_model = contextual_model
         self.propensity_type = propensity_type
+        self.start_sigma=None
+        self.sigma=None
+
 
     def create_start_parameter(self, env):
         d = env.dimension

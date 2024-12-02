@@ -6,7 +6,7 @@ from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
 
 
-class Mis_Estimator(Estimator):
+class MultipleImportanceSamplingEstimator(Estimator):
     """Estimator for the classical Multiple importance sampling method
 
     Args:

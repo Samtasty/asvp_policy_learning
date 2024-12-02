@@ -51,10 +51,12 @@ class ContinuousPolicy(Policy):
         propensity_type (str):  Are we using a log trick to treat the propensity ('normal' or 'logarithmic')
     """
 
-        def __init__(self, parameter, type, contextual_model, random_seed,epsilon=None,propensity_type=None):
+        def __init__(self, parameter, type,sigma,log_sigma, contextual_model, random_seed,epsilon=None):
+
             self.type = type
             self.contextual_model = contextual_model
-            self.sigma = 1
+            self.sigma = sigma
+            self.log_sigma = log_sigma
             self.parameter = parameter
             self.epsilon = epsilon
             self.rng = np.random.RandomState(random_seed)
@@ -104,7 +106,7 @@ class ContinuousPolicy(Policy):
 
 
                     if self.type == "log_normal":
-                        return log_normal(actions, self.context_modelling(features), self.sigma)
+                        return log_normal(actions, self.context_modelling(features), self.log_sigma)
                     elif self.type == "normal":
                         return normal(actions, self.context_modelling(features), self.sigma)
 
@@ -123,8 +125,9 @@ class ContinuousPolicy(Policy):
 
                     contexted_features = self.context_modelling(features)
                     if self.type == "log_normal":
+                        
                         actions = self.rng.lognormal(
-                            mean=contexted_features, sigma=self.sigma, size=features.shape[0]
+                            mean=contexted_features, sigma=self.log_sigma, size=features.shape[0]
                         )
                         propensities = self.get_propensity(actions, features,targets)
                         return actions, propensities
@@ -155,7 +158,7 @@ class ContinuousPolicy(Policy):
             losses = []
 
             for i in range(10):
-                sampled_actions = self.rng.normal(contextual_param, env.logging_scale, size)
+                sampled_actions = self.rng.normal(loc=contextual_param, scale=env.logging_scale, size=size)
                 losses += [env.get_losses_from_actions(potentials, sampled_actions)]
 
             losses_array = np.stack(losses, axis=0)

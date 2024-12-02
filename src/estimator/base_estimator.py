@@ -67,6 +67,7 @@ class Estimator(object):
 
     def objective_function(self,estimate):
         if self.variance_penalty:
+            
             return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
         else:
             return jnp.mean(estimate)
@@ -75,7 +76,7 @@ class Estimator(object):
 
         def _loss(theta):
             if type == "normal" or type == "log_normal":
-                policy = ContinuousPolicy(theta, type=type, contextual_model=model ,random_seed=seed)
+                policy = ContinuousPolicy(theta, type=type,sigma=env.logging_scale,log_sigma=env.start_sigma, contextual_model=model ,random_seed=seed)
             else:
 
                 policy = DiscretePolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
