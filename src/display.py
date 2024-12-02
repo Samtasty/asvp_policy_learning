@@ -294,6 +294,7 @@ if args.policy_type == "continuous":
         escape=False,
     )
 elif args.policy_type == "discrete":
+    args.pdf_typ
 
     for dataset_name in ["yeast", "tmc2007"]:
         results = sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid)
