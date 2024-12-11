@@ -11,8 +11,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.random_projection import GaussianRandomProjection
 from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
-
-from utils.utils import make_baselines_skylines
+import os
+from src.utils.utils import make_baselines_skylines
 
 import jax.numpy as jnp
 
@@ -200,8 +200,12 @@ def load_dataset(
     scale=False,
     reduce_dim: int = None,
 ):
-    X_train, y_train_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name + "_train.svm", multilabel=True)
-    X_test, y_test_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name +"_test.svm", multilabel=True)
+    dataset_path = os.path.join('..', 'data', dataset_name, dataset_name + '_train.svm')
+    X_train, y_train_ = load_svmlight_file(dataset_path, multilabel=True)
+
+    dataset_path = os.path.join('..', 'data', dataset_name, dataset_name + '_test.svm')
+    X_test, y_test_ = load_svmlight_file(dataset_path, multilabel=True)
+
 #%%
     if reduce_dim is None and dataset_name in (
         "tmc2007",

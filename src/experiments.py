@@ -10,6 +10,8 @@ import csv
 base_dir = os.path.join(os.getcwd(), "../..")
 sys.path.append(base_dir)
 
+print(base_dir)
+
 from policy.base_policy import Policy
 from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
@@ -67,9 +69,8 @@ def experiment(args):
 
     # %%
     # Model setting
-    contextual_model = ContextualModel(settings["contextual_modelling"])
-    pi_0_params = rng.normal(size=env.param_dimension)
-
+    contextual_model = ContextualModel(settings["contextual_modelling"],settings["seed"])
+    pi_0_params = contextual_model.create_start_parameter(env)
     # create the policy that instantiate the estimator
     policy_0 = get_policy_from_type(settings['policy_type'])(
         parameter=pi_0_params,
@@ -88,7 +89,7 @@ def experiment(args):
     env.add_policy(behavior_policy)
 
     # define the estimator
-    estimator = get_estimator_by_name(settings['estimator'])(policy_0)
+    estimator = get_estimator_by_name(settings['estimator'])(policy_0, settings["clipping_parameter"], settings["lambda_"], settings["variance_penalty"])
     loss_history = LossHistory(settings['estimator'])
 
     # compute the optimal theta
@@ -139,9 +140,9 @@ def experiment(args):
             sigma=env.logging_scale,
             log_sigma=env.start_sigma
         )
-            env.add_policy(beha_policy)
+            #env.add_policy(beha_policy)
 
-            #before env.add_policy(behavior_policy)
+            env.add_policy(behavior_policy)
         else:    
             env.add_policy(new_policy)
 
@@ -219,7 +220,7 @@ if __name__ == "__main__":
         "--clipping_parameter",
         nargs="?",
         type=float,
-        default=1e-3,
+        default=1e-4,
         help="clipping parameter",
     )
     parser.add_argument(

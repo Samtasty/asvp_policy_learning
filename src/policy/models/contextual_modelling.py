@@ -10,11 +10,23 @@ import jax.numpy as jnp
 
 class ContextualModel(object):
 
-    def __init__(self, name):
+    def __init__(self, name,random_seed):
         self.name = name
+        self.rng = np.random.RandomState(random_seed)
 
+    def create_start_parameter(self, dataset):
+        d = dataset.dimension
+        if self.name == 'linear':
+
+            return np.concatenate([np.ones((1,d[1])), self.rng.normal(scale=dataset.parameter_scale, size=d)],axis=0)
+
+        elif self.name == 'polynomial':
+            return self.rng.normal(scale=dataset.parameter_scale, size=d ** 2 + d + 1)
+        else:
+            return
     def _linear_modelling(self, parameter, features):
-        intercept_coeff, mean_coeff = parameter[0], parameter[1:]
+
+        intercept_coeff, mean_coeff = parameter[0,:], parameter[1:,:]
         
         if isinstance(features, list):
             context_theta = []
@@ -23,7 +35,7 @@ class ContextualModel(object):
             return context_theta
 
         else:
-            intercept_coeff, mean_coeff = parameter[0], parameter[1:]
+            intercept_coeff, mean_coeff = parameter[0,:], parameter[1:,:]
             mean = jnp.dot(features, mean_coeff) + intercept_coeff
             return mean
 
@@ -57,7 +69,15 @@ class ContextualModel(object):
 
     def get_parameter(self, parameter, features):
         if self.name == "linear":
-            return self._linear_modelling(parameter, features)
+            if parameter.shape[1]>1:
+
+                contextual_param=self._linear_modelling(parameter, features)
+                return contextual_param
+            else:
+            
+                return self._linear_modelling(parameter, features).reshape(-1,)
+            
+        
         elif self.name == "polynomial":
             return self._polynomial_modelling(parameter, features)
         

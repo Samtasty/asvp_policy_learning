@@ -15,7 +15,7 @@ class ImportanceSamplingEstimator(Estimator):
 
     def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
 
-        super().__init__(policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True)
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
         # Add any additional initialization code here
 
     def loss_function(
@@ -46,7 +46,7 @@ class ImportanceSamplingEstimator(Estimator):
         for i, j in enumerate(list_len_samples):
             propensities = policy.get_propensity(actions_list[i], features_list[i],targets_list[i])
             
-            mis_propens = logged_propensities_matrix[i, :j, 0]
+            mis_propens = logged_propensities_matrix[i, :j, i]
 
             
             loss_per_round.append(

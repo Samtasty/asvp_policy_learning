@@ -88,7 +88,7 @@ class ContinuousPolicy(Policy):
                     Returns:
                         np.array: Modeled context parameters.
                     """
-                    parameters= self.parameter.copy()
+                    parameters= self.parameter
                     return self.contextual_model.get_parameter(parameters, features)
 
         def get_propensity(self, actions,features,targets):
@@ -124,6 +124,7 @@ class ContinuousPolicy(Policy):
 
 
                     contexted_features = self.context_modelling(features)
+                    
                     if self.type == "log_normal":
                         
                         actions = self.rng.lognormal(
@@ -154,6 +155,7 @@ class ContinuousPolicy(Policy):
             
             contexts, potentials = env.test_data
             contextual_param = self.context_modelling( contexts)
+            
             size = contexts.shape[0]
             losses = []
 

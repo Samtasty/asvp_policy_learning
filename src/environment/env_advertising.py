@@ -41,7 +41,7 @@ class Advertising(Environment):
         """
         super(Advertising, self).__init__(**kw)
         self.name = name
-        self.dimension = 2
+        self.dimension = (2,1)
         # self.n_samples = n_samples
         self.start_mean = 2.0
         self.start_std = 0.3
@@ -54,7 +54,7 @@ class Advertising(Environment):
         self.logging_scale = 0.3
         self.parameter_scale = 1
         self.start=0
-        self.param_dimension= self.dimension + 1    
+        #self.param_dimension= self.dimension + 1    
 
     def sample_contexts_targets(self, n_samples):
 
@@ -191,7 +191,7 @@ class Advertising(Environment):
         pistar_determinist.fit(embedding, targets)
         return (
             np.concatenate(
-                [np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]
+                [np.array([pistar_determinist.intercept_]).reshape(1,1), pistar_determinist.coef_.reshape(2,1)], axis=0
             ),
             pistar_determinist,
         )

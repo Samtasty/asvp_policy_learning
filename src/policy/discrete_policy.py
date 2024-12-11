@@ -49,7 +49,13 @@ class DiscretePolicy(Policy):
         self.parameter = beta
 
     def context_modelling(self, features):
-        pass
+        """Model the context to get the parameter
+
+        Args:
+            features (array): array of feature vector
+        """
+        parameter=self.parameter
+        return self.contextual_model._linear_modelling(parameter, features)
 
     def get_propensity(self, actions, features, targets):
         """Returns the probability of selecting an action given the state
@@ -60,8 +66,8 @@ class DiscretePolicy(Policy):
         """
         # Implement the logic to select an action based on the state
 
-        wx = jnp.dot(features, self.parameter)
-        unif_wx = jnp.dot(features, jnp.zeros_like(self.parameter))
+        wx = self.context_modelling(features)
+        unif_wx = jnp.zeros(wx.shape)
         actions_sign = 2 * actions - 1
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx
@@ -86,9 +92,8 @@ class DiscretePolicy(Policy):
         """
 
         n, k = features.shape[0], targets.shape[1]
-        wx = jnp.dot(features, self.parameter)
-
-        unif_wx = jnp.dot(features, jnp.zeros_like(self.parameter))
+        wx = self.context_modelling(features)
+        unif_wx = jnp.zeros(wx.shape)
         actions_sign = jnp.array(2 * targets - 1)
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx
@@ -123,8 +128,8 @@ class DiscretePolicy(Policy):
         contexts, targets = env.X_test, env.y_test
         y_invert = 1 - targets
 
-        wx = jnp.dot(contexts, self.parameter)
-        unif_wx = jnp.dot(contexts, jnp.zeros_like(self.parameter))
+        wx = self.context_modelling(contexts)
+        unif_wx  = jnp.zeros(wx.shape)
         actions_sign = 2 * y_invert - 1
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx

@@ -52,6 +52,7 @@ def online_evaluation(optimized_param, contextual_modelling, dataset, random_see
     rng = np.random.RandomState(random_seed)
     contexts, potentials = dataset.test_data
     contextual_param = contextual_modelling.get_parameter(optimized_param, contexts)
+    contextual_param = contextual_param.reshape(-1,)
     size = contexts.shape[0]
     losses = []
 

@@ -5,6 +5,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from collections import defaultdict
 
+base_dir = os.path.join(os.getcwd(), "../..")
+sys.path.append(base_dir)
 
 def offline_validation_experiments(estimator, dataset_name, args, lambda_grid):
 
@@ -250,7 +252,7 @@ parser.add_argument(
     "--variance_penalty",
     nargs="?",
     type=bool,
-    default=False,
+    default=True,
     help="variance penalty flag",
 )
 parser.add_argument(
@@ -260,7 +262,7 @@ parser.add_argument(
     type=str,
     choices=["doubling", "uniform", "gaussian"],
     help="split type",
-)
+) 
 parser.add_argument("--seed", nargs="?", type=int, default=42, help="seed value")
 parser.add_argument(
     "--env_name",
@@ -275,7 +277,7 @@ parser.add_argument(
 
 args = parser.parse_args()
 
-lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
+lambda_grid = np.array([1e-5, 1e-4, 1e-1])
 
 
 results = defaultdict(list)
@@ -294,7 +296,7 @@ if args.policy_type == "continuous":
         escape=False,
     )
 elif args.policy_type == "discrete":
-    args.pdf_typ
+    
 
     for dataset_name in ["yeast", "tmc2007"]:
         results = sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid)

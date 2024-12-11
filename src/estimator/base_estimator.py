@@ -72,7 +72,7 @@ class Estimator(object):
         else:
             return jnp.mean(estimate)
         
-    def optimize(self,env, model, type, max_iter=1000, tol=1e-6, seed=42):
+    def optimize(self,env, model, type, max_iter=500, tol=None, seed=42):
 
         def _loss(theta):
             if type == "normal" or type == "log_normal":

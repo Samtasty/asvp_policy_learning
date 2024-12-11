@@ -13,7 +13,7 @@ class SequentialImportanceSamplingEstimator(Estimator):
     """
 
     def __init__(self,policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
-        super().__init__(policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True)
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
         # Add any additional initialization code here
 
     def loss_function(

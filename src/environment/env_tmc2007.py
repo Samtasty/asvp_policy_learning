@@ -14,7 +14,7 @@ from sklearn.preprocessing import add_dummy_feature
 
 import jax.numpy as jnp
 
-from utils.utils import make_baselines_skylines
+from src.utils.utils import make_baselines_skylines
 
 #
 from environment.env_base import Environment
@@ -195,8 +195,8 @@ def load_dataset(
     scale=False,
     reduce_dim: int = None,
 ):
-    X_train, y_train_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name + "_train.svm", multilabel=True)
-    X_test, y_test_ = load_svmlight_file('src/data/'+dataset_name+'/'+dataset_name +"_test.svm", multilabel=True)
+    X_train, y_train_ = load_svmlight_file('/data/'+dataset_name+'/'+dataset_name + "_train.svm", multilabel=True)
+    X_test, y_test_ = load_svmlight_file('/data/'+dataset_name+'/'+dataset_name +"_test.svm", multilabel=True)
 #%%
     if reduce_dim is None and dataset_name in (
         "tmc2007",
