@@ -43,7 +43,7 @@ class Pricing(Environment):
         """
         super(Pricing, self).__init__(**kw)
         self.name = name
-        self.dimension = 10
+        self.dimension = (10,1)
         self.l = 3
         self.start_std = 0.5
         self.start_mean = 1.5
@@ -53,7 +53,7 @@ class Pricing(Environment):
         self.a, self.b = self.get_functions(self.mode)
         self.test_data = self.sample_data(10000, 0)
         self.parameter_scale = 0.01
-        self.param_dimension= self.dimension + 1
+        self.param_dimension= (11,1)
         self.start_sigma= None
         self.logging_scale = 0.5
 
@@ -81,7 +81,7 @@ class Pricing(Environment):
 
     def sample_contexts_targets(self, n_samples):
 
-        X = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension))
+        X = self.rng.uniform(low=1, high=2, size=(n_samples, self.dimension[0]))
         v = self._get_targets(X)
         return X, v
 
@@ -196,7 +196,7 @@ class Pricing(Environment):
         return (
             np.concatenate(
                 [np.array([pistar_determinist.intercept_]), pistar_determinist.coef_]
-            ),
+            ).reshape(-1, 1),
             pistar_determinist,
         )
 

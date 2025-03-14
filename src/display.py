@@ -277,7 +277,7 @@ parser.add_argument(
 
 args = parser.parse_args()
 
-lambda_grid = np.array([1e-5, 1e-4, 1e-1])
+lambda_grid = np.array([1e-5])
 
 
 results = defaultdict(list)

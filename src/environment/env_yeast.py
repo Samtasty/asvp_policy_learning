@@ -200,10 +200,10 @@ def load_dataset(
     scale=False,
     reduce_dim: int = None,
 ):
-    dataset_path = os.path.join('..', 'data', dataset_name, dataset_name + '_train.svm')
+    dataset_path = os.path.join( 'data', dataset_name, dataset_name + '_train.svm')
     X_train, y_train_ = load_svmlight_file(dataset_path, multilabel=True)
 
-    dataset_path = os.path.join('..', 'data', dataset_name, dataset_name + '_test.svm')
+    dataset_path = os.path.join('data', dataset_name, dataset_name + '_test.svm')
     X_test, y_test_ = load_svmlight_file(dataset_path, multilabel=True)
 
 #%%

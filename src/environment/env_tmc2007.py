@@ -5,7 +5,7 @@ import copy
 from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
 from sklearn.multioutput import MultiOutputClassifier
 from sklearn.neural_network import MLPClassifier
-
+import os
 from sklearn.datasets import load_svmlight_file
 from sklearn.model_selection import train_test_split
 from sklearn.random_projection import GaussianRandomProjection
@@ -195,8 +195,12 @@ def load_dataset(
     scale=False,
     reduce_dim: int = None,
 ):
-    X_train, y_train_ = load_svmlight_file('/data/'+dataset_name+'/'+dataset_name + "_train.svm", multilabel=True)
-    X_test, y_test_ = load_svmlight_file('/data/'+dataset_name+'/'+dataset_name +"_test.svm", multilabel=True)
+    
+    dataset_path = os.path.join( 'data', dataset_name, dataset_name + '_train.svm')
+    X_train, y_train_ = load_svmlight_file(dataset_path, multilabel=True)
+
+    dataset_path = os.path.join( 'data', dataset_name, dataset_name + '_test.svm')
+    X_test, y_test_ = load_svmlight_file(dataset_path, multilabel=True)
 #%%
     if reduce_dim is None and dataset_name in (
         "tmc2007",

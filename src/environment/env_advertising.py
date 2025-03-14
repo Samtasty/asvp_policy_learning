@@ -54,7 +54,7 @@ class Advertising(Environment):
         self.logging_scale = 0.3
         self.parameter_scale = 1
         self.start=0
-        #self.param_dimension= self.dimension + 1    
+        self.param_dimension= (3,1)  
 
     def sample_contexts_targets(self, n_samples):
 

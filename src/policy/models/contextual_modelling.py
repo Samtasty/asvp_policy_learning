@@ -69,6 +69,7 @@ class ContextualModel(object):
 
     def get_parameter(self, parameter, features):
         if self.name == "linear":
+            
             if parameter.shape[1]>1:
 
                 contextual_param=self._linear_modelling(parameter, features)
