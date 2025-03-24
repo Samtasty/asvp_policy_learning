@@ -28,6 +28,7 @@ from estimator.mixture_estimator import MixtureEstimator
 from estimator.is_estimator import ImportanceSamplingEstimator
 from estimator.mis_estimator import MultipleImportanceSamplingEstimator
 from estimator.sis_estimator import SequentialImportanceSamplingEstimator
+from estimator.multi_mixt_estimator import MultiMixtureEstimator
 from utils.logger import LossHistory
 from utils.utils import make_baselines_skylines
 import argparse
@@ -55,16 +56,18 @@ def experiment(args):
     }
     verify_settings(settings)
 
+
+    # %%
+    lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
+    env = get_env_by_name(settings['env_name'], settings["seed"])
+
     total_samples = settings["n_0"] * (2 ** (settings["M"] - 1))
     list_of_samples = split_method(
-        settings["split"], total_samples, settings["M"], settings["n_0"]
+        settings["split"], total_samples, settings["M"], settings["n_0"],env
     )
 
     print(list_of_samples)
-    # %%
-    lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
-    rng = np.random.RandomState(settings["seed"])
-    env = get_env_by_name(settings['env_name'], settings["seed"])
+
     display_experiment(settings['seed'], env, settings["estimator"])
 
     # %%
@@ -185,7 +188,7 @@ if __name__ == "__main__":
         "--estimator",
         nargs="?",
         default="mis",
-        choices=["mis", "mixt", "is", "sis"],
+        choices=["mis", "mixt", "is", "sis","multi_mixt"],
         help="estimator type",
     )
     parser.add_argument(
@@ -248,7 +251,7 @@ if __name__ == "__main__":
         "--env_name",
         nargs="?",
         default="yeast",
-        choices=["yeast", "pricing", "tmc2007", "advertising"],
+        choices=["yeast", "pricing", "tmc2007", "advertising", "toy_env",'scene'],
         help="environment name",
     )
     parser.add_argument(

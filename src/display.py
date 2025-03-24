@@ -1,34 +1,45 @@
-from experiments import *
+import os
+import sys
 import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
 from collections import defaultdict
+from joblib import Parallel, delayed
 
+# Add base directory to system path
 base_dir = os.path.join(os.getcwd(), "../..")
 sys.path.append(base_dir)
 
-def offline_validation_experiments(estimator, dataset_name, args, lambda_grid):
+# Import experiment function (assuming it's defined in experiments.py)
+from experiments import experiment
 
-    histories = []
+def ensure_dir(directory):
+    """Ensure that the specified directory exists, if not, create it."""
+    if not os.path.exists(directory):
+        os.makedirs(directory)
+
+def offline_validation_experiments(estimator, dataset_name, args, lambda_grid):
     args.env_name = dataset_name
     args.estimate = estimator
-    for random_seed in range(10):
-        args.seed = random_seed
-        loss_history = experiment(args=args)
-        histories.append(loss_history)
 
-    # method
+    # Define a function to run the experiment for a single random seed
+    def run_experiment(random_seed):
+        args.seed = random_seed
+        return experiment(args=args)
+
+    # Parallelize the loop over random_seed
+    histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(10,20,2))
+
+    # Process results
     losses = np.array([history.online_loss for history in histories])
     mean_losses = np.mean(losses, axis=0)
     std_losses = np.std(losses, axis=0)
 
-    # baseline
     baseline_losses = np.array([history.losses_baseline for history in histories])
     mean_baseline_losses = np.mean(baseline_losses, axis=0)
     std_baseline_loss = np.std(baseline_losses, axis=0)
 
-    # skyline
     skyline_losses = np.array([history.losses_skyline for history in histories])
     mean_skyline_losses = np.mean(skyline_losses, axis=0)
     std_skyline_loss = np.std(skyline_losses, axis=0)
@@ -45,9 +56,7 @@ def offline_validation_experiments(estimator, dataset_name, args, lambda_grid):
         skyline_std,
     )
 
-
 def a_posteriori_experiments(estimator, dataset_name, args, lambda_grid):
-
     losses_mean = None
     losses_std = None
     best_loss = np.inf
@@ -61,27 +70,23 @@ def a_posteriori_experiments(estimator, dataset_name, args, lambda_grid):
         args.env_name = dataset_name
         args.estimator = estimator
 
-        histories = []
-
-        for random_seed in range(10):
-            # a posteriori selection
-            print("-" * 80)
-            print("Seed {}".format(random_seed))
+        # Define a function to run the experiment for a single random seed
+        def run_experiment(random_seed):
             args.seed = random_seed
-            loss_history = experiment(args=args)
-            histories.append(loss_history)
+            return experiment(args=args)
 
-        # method
+        # Parallelize the loop over random_seed
+        histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(10,20,2))
+
+        # Process results
         losses = np.array([history.online_loss for history in histories])
         mean_losses = np.mean(losses, axis=0)
         std_losses = np.std(losses, axis=0)
 
-        # baseline
         baseline_losses = np.array([history.losses_baseline for history in histories])
         mean_baseline_losses = np.mean(baseline_losses, axis=0)
         std_baseline_loss = np.std(baseline_losses, axis=0)
 
-        # skyline
         skyline_losses = np.array([history.losses_skyline for history in histories])
         mean_skyline_losses = np.mean(skyline_losses, axis=0)
         std_skyline_loss = np.std(skyline_losses, axis=0)
@@ -105,19 +110,13 @@ def a_posteriori_experiments(estimator, dataset_name, args, lambda_grid):
         skyline_std,
     )
 
-
-lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
-
-
-def sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid):
-
-    # is
-
+def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_grid):
+    # IS
     is_losses, is_losses_std, baseline_perf, baseline_std, skyline_perf, skyline_std = (
         a_posteriori_experiments("is", dataset_name, args, lambda_grid)
     )
 
-    # Sis
+    # SIS
     sis_losses, sis_losses_std, _, _, _, _ = a_posteriori_experiments(
         "sis", dataset_name, args, lambda_grid
     )
@@ -132,11 +131,17 @@ def sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid):
         "mixt", dataset_name, args, lambda_grid
     )
 
-    rollouts = np.arange(1, args.M + 1)
+    multi_mixt_losses, multi_mixt_losses_std, _, _, _, _ = a_posteriori_experiments(
+        "multi_mixt", dataset_name, args, lambda_grid
+    )
+    # Ensure rollouts array has the same length as the loss arrays
+    num_rollouts = len(is_losses)
+    rollouts = np.arange(1, num_rollouts + 1)
+
     fig, ax1 = plt.subplots(
         ncols=1,
         constrained_layout=True,
-        figsize=(4, 3),
+        figsize=(8, 6),
         dpi=100,
         facecolor="w",
         edgecolor="k",
@@ -160,7 +165,6 @@ def sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid):
         alpha=0.25,
         color="orange",
     )
-
     ax1.plot(rollouts, mis_losses, "o-", color="green", label="MIS")
     ax1.fill_between(
         rollouts,
@@ -169,7 +173,6 @@ def sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid):
         alpha=0.25,
         color="green",
     )
-
     ax1.plot(rollouts, mixt_losses, "o-", color="red", label="MIXT")
     ax1.fill_between(
         rollouts,
@@ -178,138 +181,156 @@ def sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid):
         alpha=0.25,
         color="red",
     )
+    ax1.plot(rollouts, multi_mixt_losses, "o-", color="purple", label="MULTI-MIXT")
+    ax1.fill_between(
+        rollouts,
+        multi_mixt_losses - multi_mixt_losses_std,
+        multi_mixt_losses + multi_mixt_losses_std,
+        alpha=0.25,
+        color="purple",
+    )
     ax1.set_ylabel("Loss")
     ax1.legend(loc="best")
 
-    plt.savefig(
-        "losses_sis_vs_is_vs_mis_vs_mixt{}.pdf".format(dataset_name),
-        bbox_inches="tight",
-    )
+    # Ensure the figures directory exists
+    figures_dir = os.path.join("figures", dataset_name)
+    ensure_dir(figures_dir)
+
+    # Save the figure with relevant information in the filename
+    figure_filename = f"{args.split}_{args.n_0}_{args.M}_{dataset_name}.pdf"
+    figure_path = os.path.join(figures_dir, figure_filename)
+    plt.savefig(figure_path, bbox_inches="tight")
+    plt.close()
 
     is_perf, is_std = is_losses[-1], is_losses_std[-1]
     sis_perf, sis_std = sis_losses[-1], sis_losses_std[-1]
+    mis_perf, mis_std = mis_losses[-1], mis_losses_std[-1]
+    mixt_perf, mixt_std = mixt_losses[-1], mixt_losses_std[-1]
+    multi_mixt_perf, multi_mixt_std = multi_mixt_losses[-1], multi_mixt_losses_std[-1]
 
     results["dataset"] += [dataset_name]
     results["Baseline"] += ["$%.3f \pm %.3f$" % (baseline_perf, baseline_std)]
     results["is"] += ["$%.3f \pm %.3f$" % (is_perf, is_std)]
     results["Sis"] += ["$%.3f \pm %.3f$" % (sis_perf, sis_std)]
+    results["Mis"] += ["$%.3f \pm %.3f$" % (mis_perf, mis_std)]
+    results["Mixt"] += ["$%.3f \pm %.3f$" % (mixt_perf, mixt_std)]
+    results["MultiMixt"] += ["$%.3f \pm %.3f$" % (multi_mixt_perf, multi_mixt_std)]
     results["Skyline"] += ["$%.3f \pm %.3f$" % (skyline_perf, skyline_std)]
 
     return results
 
-
-parser = argparse.ArgumentParser(
-    description="Run scripts for the evaluation of methods"
-)
-parser.add_argument(
-    "--n_0", nargs="?", type=int, default=100, help="initial number of samples"
-)
-parser.add_argument(
-    "--policy_type",
-    nargs="?",
-    default="discrete",
-    choices=["discrete", "continuous"],
-    help="policy type",
-)
-parser.add_argument(
-    "--estimator",
-    nargs="?",
-    default="mis",
-    choices=["mis", "mixt", "is", "sis"],
-    help="estimator type",
-)
-parser.add_argument(
-    "--contextual_modelling",
-    nargs="?",
-    default="linear",
-    choices=["linear", "polynomial"],
-    help="contextual modelling type",
-)
-parser.add_argument(
-    "--data",
-    nargs="?",
-    default="geometrical",
-    choices=["geometrical", "other"],
-    help="data type",
-)
-parser.add_argument("--M", nargs="?", type=int, default=5, help="number of splits")
-parser.add_argument(
-    "--validation", nargs="?", type=bool, default=False, help="validation flag"
-)
-parser.add_argument("--pdf_type", nargs="?", default=None, help="PDF type")
-parser.add_argument("--epsilon", nargs="?", type=float, default=0, help="epsilon value")
-parser.add_argument(
-    "--clipping_parameter",
-    nargs="?",
-    type=float,
-    default=1e-3,
-    help="clipping parameter",
-)
-parser.add_argument(
-    "--lambda_", nargs="?", type=float, default=1e-4, help="lambda value"
-)
-parser.add_argument(
-    "--variance_penalty",
-    nargs="?",
-    type=bool,
-    default=True,
-    help="variance penalty flag",
-)
-parser.add_argument(
-    "--split",
-    nargs="?",
-    default="doubling",
-    type=str,
-    choices=["doubling", "uniform", "gaussian"],
-    help="split type",
-) 
-parser.add_argument("--seed", nargs="?", type=int, default=42, help="seed value")
-parser.add_argument(
-    "--env_name",
-    nargs="?",
-    default="yeast/yeast",
-    choices=["yeast", "pricing", "tmc2007", "advertising"],
-    help="environment name",
-)
-parser.add_argument(
-    "--display", nargs="?", type=bool, default=False, help="display flag"
-)
-
-args = parser.parse_args()
-
-lambda_grid = np.array([1e-5])
-
-
-results = defaultdict(list)
-
-
-if args.policy_type == "continuous":
-
-    for dataset_name in ["pricing", "advertising"]:
-        results = sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid)
-
-    df = pd.DataFrame(data=results)
-    df.to_latex(
-        "compare_losses_sis_vs_is_vs_mis_vs_mixtm_" + str(args.policy_type) + ".tex",
-        index=False,
-        column_format="r",
-        escape=False,
+# Main script
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Run scripts for the evaluation of methods"
     )
-elif args.policy_type == "discrete":
-    
-
-    for dataset_name in ["yeast", "tmc2007"]:
-        results = sis_vs_is_vs_mis_vs_mixt(results, dataset_name, args, lambda_grid)
-
-    df = pd.DataFrame(data=results)
-    df.to_latex(
-        "compare_losses_sis_vs_is_vs_mis_vs_mixt_" + str(args.policy_type) + ".tex",
-        index=False,
-        column_format="r",
-        escape=False,
+    parser.add_argument(
+        "--n_0", nargs="?", type=int, default=100, help="initial number of samples"
+    )
+    parser.add_argument(
+        "--policy_type",
+        nargs="?",
+        default="discrete",
+        choices=["discrete", "continuous"],
+        help="policy type",
+    )
+    parser.add_argument(
+        "--estimator",
+        nargs="?",
+        default="mis",
+        choices=["mis", "mixt", "is", "sis",'multi_mixt'],
+        help="estimator type",
+    )
+    parser.add_argument(
+        "--contextual_modelling",
+        nargs="?",
+        default="linear",
+        choices=["linear", "polynomial"],
+        help="contextual modelling type",
+    )
+    parser.add_argument(
+        "--data",
+        nargs="?",
+        default="geometrical",
+        choices=["geometrical", "other"],
+        help="data type",
+    )
+    parser.add_argument("--M", nargs="?", type=int, default=5, help="number of splits")
+    parser.add_argument(
+        "--validation", nargs="?", type=bool, default=False, help="validation flag"
+    )
+    parser.add_argument("--pdf_type", nargs="?", default=None, help="PDF type")
+    parser.add_argument("--epsilon", nargs="?", type=float, default=0, help="epsilon value")
+    parser.add_argument(
+        "--clipping_parameter",
+        nargs="?",
+        type=float,
+        default=1e-3,
+        help="clipping parameter",
+    )
+    parser.add_argument(
+        "--lambda_", nargs="?", type=float, default=1e-4, help="lambda value"
+    )
+    parser.add_argument(
+        "--variance_penalty",
+        nargs="?",
+        type=bool,
+        default=True,
+        help="variance penalty flag",
+    )
+    parser.add_argument(
+        "--split",
+        nargs="?",
+        default="doubling",
+        type=str,
+        choices=["doubling", "uniform", "gaussian","linear_split"],
+        help="split type",
+    )
+    parser.add_argument("--seed", nargs="?", type=int, default=42, help="seed value")
+    parser.add_argument(
+        "--env_name",
+        nargs="?",
+        default="yeast/yeast",
+        choices=["yeast", "pricing", "tmc2007", "advertising", "toy_env","scene"],
+        help="environment name",
+    )
+    parser.add_argument(
+        "--display", nargs="?", type=bool, default=False, help="display flag"
     )
 
+    args = parser.parse_args()
 
-print("-" * 80)
-print(df)
-print("-" * 80)
+    lambda_grid = np.array([1e-5])
+    results = defaultdict(list)
+
+    if args.policy_type == "continuous":
+        results_list = Parallel(n_jobs=-1)(
+            delayed(sis_vs_is_vs_mis_vs_mixt_vs_multimixt)(results, dataset_name, args, lambda_grid)
+            for dataset_name in ["pricing", "advertising","toy_env"]
+        )
+        # Combine results
+        for result in results_list:
+            results.update(result)
+
+    elif args.policy_type == "discrete":
+        results_list = Parallel(n_jobs=-1)(
+            delayed(sis_vs_is_vs_mis_vs_mixt_vs_multimixt)(results, dataset_name, args, lambda_grid)
+            for dataset_name in ["yeast", "tmc2007",'scene']
+        )
+        # Combine results
+        for result in results_list:
+            results.update(result)
+
+    # Ensure the dataframes directory exists
+    dataframes_dir = "dataframes"
+    ensure_dir(dataframes_dir)
+
+    # Save the dataframe with relevant information in the filename
+    dataframe_filename = f"{args.split}_{args.n_0}_{args.M}_{args.policy_type}.tex"
+    dataframe_path = os.path.join(dataframes_dir, dataframe_filename)
+    df = pd.DataFrame(data=results)
+    df.to_latex(dataframe_path, index=False, column_format="r", escape=False)
+
+    print("-" * 80)
+    print(df)
+    print("-" * 80)

@@ -49,7 +49,7 @@ class tmc2007(Environment):
         self.logging_scale = 0.5
         self.parameter_scale = 0.01
         self.X_train, self.y_train, self.X_test, self.y_test, _ = load_dataset(
-            self.name, self.test_size, reduce_dim=300
+            self.name, self.test_size, reduce_dim=100
         )
         self.X_all, self.y_all = np.vstack([self.X_train, self.X_test]), np.vstack(
             [self.y_train, self.y_test]
@@ -90,7 +90,7 @@ class tmc2007(Environment):
         k = actions.shape[1]
         rewards = (1 - np.logical_xor(actions, targets)).sum(axis=1).reshape((-1,))
 
-        return k - rewards
+        return k-rewards
 
     def online_evaluation_star(self, pi_star):
         contexts, targets = self.X_test, self.y_test

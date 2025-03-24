@@ -13,9 +13,15 @@ class MultipleImportanceSamplingEstimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,kl_penalty=0.01):
         super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
         # Add any additional initialization code here
+        self.kl=kl_penalty
+
+    def kl_divergence(self, p, q):
+        """Compute the KL divergence between two distributions p and q."""
+        return jnp.sum(p * jnp.log(p / q))
+
 
     def loss_function(
         self,

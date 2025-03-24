@@ -54,7 +54,7 @@ class DiscretePolicy(Policy):
         Args:
             features (array): array of feature vector
         """
-        parameter=self.parameter
+        parameter=self.parameter.copy()
         return self.contextual_model._linear_modelling(parameter, features)
 
     def get_propensity(self, actions, features, targets):
@@ -126,13 +126,28 @@ class DiscretePolicy(Policy):
         """
 
         contexts, targets = env.X_test, env.y_test
-        y_invert = 1 - targets
+        # y_invert = 1 - targets
 
+        # wx = self.context_modelling(contexts)
+        # unif_wx  = jnp.zeros(wx.shape)
+        # actions_sign = 2 * y_invert - 1
+        # sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
+        #     actions_sign * unif_wx
+        # )
+
+        # return sigm.sum() / (targets.shape[1] * targets.shape[0])
         wx = self.context_modelling(contexts)
-        unif_wx  = jnp.zeros(wx.shape)
-        actions_sign = 2 * y_invert - 1
+        unif_wx = jnp.zeros(wx.shape)
+        actions_sign = 2 * targets - 1
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx
         )
+        
+        
+        idx = np.where(targets == 0)
+        fp = sigm[idx].sum()
+        idx = np.where(targets == 1)
+        fn = (1 - sigm[idx]).sum()
+        return (fn + fp) / (targets.shape[0] * targets.shape[1])
 
-        return sigm.sum() / (targets.shape[1] * targets.shape[0])
+

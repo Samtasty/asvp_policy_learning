@@ -68,9 +68,9 @@ class Estimator(object):
     def objective_function(self,estimate):
         if self.variance_penalty:
             
-            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
+            return jnp.sum(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
         else:
-            return jnp.mean(estimate)
+            return jnp.sum(estimate)
         
     def optimize(self,env, model, type, max_iter=500, tol=None, seed=42):
 
