@@ -2,8 +2,10 @@ import numpy as np
 import jax
 import jax.numpy as jnp
 
+
 from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
+import ipdb
 
 
 class MultipleImportanceSamplingEstimator(Estimator):
@@ -13,10 +15,10 @@ class MultipleImportanceSamplingEstimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,kl_penalty=0.01):
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True, kl_reg=0.01, kl_penalty=True):
         super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
-        # Add any additional initialization code here
-        self.kl=kl_penalty
+        self.kl_penalty = kl_penalty  # Ensure this is set correctly
+        self.kl_reg = kl_reg  # Ensure this is set correctly
 
     def kl_divergence(self, p, q):
         """Compute the KL divergence between two distributions p and q."""
@@ -45,16 +47,41 @@ class MultipleImportanceSamplingEstimator(Estimator):
             float: the mixture estimator objective
         """
         list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
-
+        
         loss_per_round = []
+        kl_per_round = []
         for i, j in enumerate(list_len_samples):
             propensities = policy.get_propensity(
                 actions_list[i], features_list[i], targets_list[i]
             )
 
             mis_propens = logged_propensities_matrix[i, :j, i]
+ 
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type )
             )
+
+
+   
+                # KL divergence for the current round
+            if self.kl_penalty:
+                kl_div = self.kl_divergence(
+                    propensities, mis_propens
+                )
+
+   
+                kl_per_round.append(kl_div)
+                
+                
+
         estimate = jnp.concatenate(loss_per_round)
-        return self.objective_function(estimate)
+
+  
+  
+
+        if self.kl_penalty:  # Check if KL penalty is enabled
+            kl_div = jnp.sum(jnp.array(kl_per_round))
+            return self.objective_function(estimate) + self.kl_reg * kl_div
+        else:
+            return self.objective_function(estimate)
+        

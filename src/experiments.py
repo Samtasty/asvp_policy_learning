@@ -5,12 +5,13 @@ from scipy.stats import norm
 import os
 import sys
 import csv
+import ipdb
 
 # Get the current working directory
 base_dir = os.path.join(os.getcwd(), "../..")
 sys.path.append(base_dir)
 
-print(base_dir)
+
 
 from policy.base_policy import Policy
 from policy.continuous_policy import ContinuousPolicy
@@ -22,7 +23,11 @@ from utils.loader import (
     uniform_split,
     gaussian_split,
     doubling_split,
-    split_method,get_estimator_by_name,get_policy_from_type,verify_settings,assessing_list_samples
+    split_method,
+    get_estimator_by_name,
+    get_policy_from_type,
+    verify_settings,
+    assessing_list_samples,
 )
 from estimator.mixture_estimator import MixtureEstimator
 from estimator.is_estimator import ImportanceSamplingEstimator
@@ -31,10 +36,11 @@ from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 from estimator.multi_mixt_estimator import MultiMixtureEstimator
 from utils.logger import LossHistory
 from utils.utils import make_baselines_skylines
+from sklearn.linear_model import LogisticRegression
 import argparse
 
-def experiment(args):
 
+def experiment(args):
 
     settings = {
         "policy_type": args.policy_type,
@@ -50,39 +56,42 @@ def experiment(args):
         "lambda_": args.lambda_,
         "variance_penalty": args.variance_penalty,
         "split": args.split,
-        "seed" :args.seed,
+        "seed": args.seed,
+        "kl_penalty": args.kl_penalty,
+        "kl_reg": args.kl_reg,
         "env_name": args.env_name,
-        "display": args.display
+        "display": args.display,
     }
     verify_settings(settings)
 
-
     # %%
     lambda_grid = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1])
-    env = get_env_by_name(settings['env_name'], settings["seed"])
+    env = get_env_by_name(settings["env_name"], settings["seed"])
 
     total_samples = settings["n_0"] * (2 ** (settings["M"] - 1))
     list_of_samples = split_method(
-        settings["split"], total_samples, settings["M"], settings["n_0"],env
+        settings["split"], total_samples, settings["M"], settings["n_0"], env
     )
 
     print(list_of_samples)
 
-    display_experiment(settings['seed'], env, settings["estimator"])
+    display_experiment(settings["seed"], env, settings["estimator"])
 
     # %%
     # Model setting
-    contextual_model = ContextualModel(settings["contextual_modelling"],settings["seed"])
+    contextual_model = ContextualModel(
+        settings["contextual_modelling"], settings["seed"]
+    )
     pi_0_params = contextual_model.create_start_parameter(env)
     # create the policy that instantiate the estimator
-    policy_0 = get_policy_from_type(settings['policy_type'])(
+    policy_0 = get_policy_from_type(settings["policy_type"])(
         parameter=pi_0_params,
         contextual_model=contextual_model,
         random_seed=settings["seed"],
         type=settings["pdf_type"],
         epsilon=settings["epsilon"],
         sigma=env.logging_scale,
-        log_sigma=env.start_sigma
+        log_sigma=env.start_sigma,
     )
 
     # create the logging policy associated to the environment
@@ -92,22 +101,44 @@ def experiment(args):
     env.add_policy(behavior_policy)
 
     # define the estimator
-    estimator = get_estimator_by_name(settings['estimator'])(policy_0, settings["clipping_parameter"], settings["lambda_"], settings["variance_penalty"])
-    loss_history = LossHistory(settings['estimator'])
+    estimator = get_estimator_by_name(settings["estimator"])(
+        policy_0,
+        settings["clipping_parameter"],
+        settings["lambda_"],
+        settings["variance_penalty"],
+        kl_penalty=settings["kl_penalty"],
+        kl_reg=settings["kl_reg"],
+    )
+    loss_history = LossHistory(settings["estimator"])
 
     # compute the optimal theta
-    if settings['policy_type'] == "continuous":
+    if settings["policy_type"] == "continuous":
         optimal_theta, pistar_determinist = env.get_optimal_parameter(
             settings["contextual_modelling"]
         )
-        optimal_loss = online_evaluation(optimal_theta, contextual_model, env, settings["seed"])
-    else:
+        optimal_loss = online_evaluation(
+            optimal_theta, contextual_model, env, settings["seed"]
+        )
+    if settings["policy_type"] == "discrete":
         pi0, pistar = make_baselines_skylines(env.X_train, env.y_train)
+        optimal_loss = env.online_evaluation_star(pistar)
+
+    elif settings["policy_type"] == "multiclass":   
+
+        pistar = LogisticRegression(
+            C=1.0,
+            penalty="l2",
+            solver="lbfgs",
+            max_iter=10000,
+            random_state=42,
+        )
+
+        pistar.fit(env.X_train,env.y_train)
         optimal_loss = env.online_evaluation_star(pistar)
 
     # %%
     # Logging data
-    list_of_samples = assessing_list_samples(env,list_of_samples)
+    list_of_samples = assessing_list_samples(env, list_of_samples)
     for i, j in enumerate(list_of_samples):
         # sample data from the environment with the last policy
         env.update_round(j)
@@ -120,50 +151,54 @@ def experiment(args):
 
         # create a new policy with the optimized theta
         estimator.policy.parameter = optimized_theta_val
-        new_policy = get_policy_from_type(settings['policy_type'])(
+        new_policy = get_policy_from_type(settings["policy_type"])(
             parameter=optimized_theta_val,
             contextual_model=contextual_model,
             random_seed=i,
             type=settings["pdf_type"],
             epsilon=settings["epsilon"],
             sigma=env.logging_scale,
-            log_sigma=env.start_sigma
+            log_sigma=env.start_sigma,
         )
 
         # add the new policy to the list of policies used in the environment
-        
-        #for IS estimator, we need to add the behavior policy to the list of policies
-        if settings['estimator']=='is':
-            beha_policy=get_policy_from_type(settings['policy_type'])(
-            parameter=jnp.ones(env.param_dimension)*env.parameter_scale,
-            contextual_model=contextual_model,
-            random_seed=i,
-            type=settings["pdf_type"],
-            epsilon=settings["epsilon"],
-            sigma=env.logging_scale,
-            log_sigma=env.start_sigma
-        )
-            #env.add_policy(beha_policy)
+
+        # for IS estimator, we need to add the behavior policy to the list of policies
+        if settings["estimator"] == "is":
+            beha_policy = get_policy_from_type(settings["policy_type"])(
+                parameter=jnp.ones(env.param_dimension) * env.parameter_scale,
+                contextual_model=contextual_model,
+                random_seed=i,
+                type=settings["pdf_type"],
+                epsilon=settings["epsilon"],
+                sigma=env.logging_scale,
+                log_sigma=env.start_sigma,
+            )
+            # env.add_policy(beha_policy)
 
             env.add_policy(behavior_policy)
-        else:    
+        else:
             env.add_policy(new_policy)
 
         online_loss = new_policy.online_evaluation(env)
         loss_crm = loss_crm._value
+
         regret = online_loss - optimal_loss
         loss_history.update(
-            optimized_theta, online_loss, regret, loss_crm, cumulated_losses, 0.0, 0.0, j
+            optimized_theta,
+            online_loss,
+            regret,
+            loss_crm,
+            cumulated_losses,
+            0.0,
+            0.0,
+            j,
         )
-        if settings['display']:
+        if settings["display"]:
 
             loss_history.show_last()
 
-
     return loss_history
-
-
-
 
 
 if __name__ == "__main__":
@@ -181,14 +216,14 @@ if __name__ == "__main__":
         "--policy_type",
         nargs="?",
         default="discrete",
-        choices=["discrete", "continuous"],
+        choices=["discrete", "continuous", "multiclass"],
         help="policy type",
     )
     parser.add_argument(
         "--estimator",
         nargs="?",
         default="mis",
-        choices=["mis", "mixt", "is", "sis","multi_mixt"],
+        choices=["mis", "mixt", "is", "sis", "multi_mixt"],
         help="estimator type",
     )
     parser.add_argument(
@@ -205,9 +240,7 @@ if __name__ == "__main__":
         choices=["geometrical", "other"],
         help="data type",
     )
-    parser.add_argument(
-        "--M", nargs="?", type=int, default=5, help="number of splits"
-    )
+    parser.add_argument("--M", nargs="?", type=int, default=5, help="number of splits")
     parser.add_argument(
         "--validation",
         nargs="?",
@@ -244,18 +277,40 @@ if __name__ == "__main__":
         choices=["doubling", "uniform", "gaussian"],
         help="split type",
     )
-    parser.add_argument(
-        "--seed", nargs="?", type=int, default=42, help="seed value"
-    )
+    parser.add_argument("--seed", nargs="?", type=int, default=42, help="seed value")
     parser.add_argument(
         "--env_name",
         nargs="?",
         default="yeast",
-        choices=["yeast", "pricing", "tmc2007", "advertising", "toy_env",'scene'],
+        choices=[
+            "yeast",
+            "pricing",
+            "tmc2007",
+            "advertising",
+            "toy_env",
+            "scene",
+            "discrete_synthetic",
+            "multiclass",
+        ],
         help="environment name",
     )
     parser.add_argument(
         "--display", nargs="?", type=bool, default=False, help="display flag"
+    )
+
+    parser.add_argument(
+        "--kl_penalty",
+        nargs="?",
+        type=bool,
+        default=False,
+        help="KL penalty flag",
+    )
+    parser.add_argument(
+        "--kl_reg",
+        nargs="?",
+        type=float,
+        default=0.01,
+        help="KL regularization parameter",
     )
 
     args = parser.parse_args()

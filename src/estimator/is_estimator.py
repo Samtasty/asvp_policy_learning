@@ -13,10 +13,15 @@ class ImportanceSamplingEstimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
-
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4,
+                 variance_penalty=True, kl_reg=0.01, kl_penalty=True):
         super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
-        # Add any additional initialization code here
+        self.kl_reg = kl_reg
+        self.kl_penalty = kl_penalty
+
+    def kl_divergence(self, p, q):
+        """Compute the KL divergence between two distributions p and q."""
+        return jnp.sum(p * jnp.log(p / q))
 
     def loss_function(
         self,
@@ -43,6 +48,8 @@ class ImportanceSamplingEstimator(Estimator):
         
 
         loss_per_round = []
+        kl_per_round = []
+        # Compute the loss for each round
         for i, j in enumerate(list_len_samples):
             propensities = policy.get_propensity(actions_list[i], features_list[i],targets_list[i])
             
@@ -52,6 +59,15 @@ class ImportanceSamplingEstimator(Estimator):
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type)
             )
+                        # Optionally, compute the KL divergence for this round
+            if self.kl_penalty:
+                kl_div = self.kl_divergence(propensities, mis_propens)
+                kl_per_round.append(kl_div)
         estimate = jnp.concatenate(loss_per_round)
-        
-        return self.objective_function(estimate)
+
+        # If KL regularization is enabled, add the weighted KL divergence to the objective
+        if self.kl_penalty:
+            kl_total = jnp.sum(jnp.array(kl_per_round))
+            return self.objective_function(estimate) + self.kl_reg * kl_total
+        else:
+            return self.objective_function(estimate)

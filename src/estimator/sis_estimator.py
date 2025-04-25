@@ -3,19 +3,37 @@ import jax.numpy as jnp
 
 from estimator.base_estimator import Estimator
 
-
-
 class SequentialImportanceSamplingEstimator(Estimator):
-    """Estimator for the classical Multiple importance sampling method
+    """Estimator for sequential importance sampling with optional KL divergence regularization.
+
+    In the sequential setting, only the most recent round is used. The estimator:
+      - Retrieves the logging policy's predicted propensities for the last round.
+      - Extracts the corresponding logged propensities.
+      - Computes the weighted loss for the last round.
+      - Optionally adds a KL divergence penalty between the predicted and logged propensities.
 
     Args:
-        BaseEstimator (object): Base class for all estimators
+        policy (Policy): The logging policy used for data collection.
+        clipping_parameter (float): Parameter for clipping weights.
+        lambda_ (float): Regularization parameter.
+        variance_penalty (bool): Whether to include a variance penalty.
+        kl_reg (float): Regularization strength for the KL divergence term.
+        kl_penalty (bool): If True, the KL divergence term is computed and added.
     """
-
-    def __init__(self,policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+    
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, 
+                 variance_penalty=True, kl_reg=0.01, kl_penalty=True):
         super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
-        # Add any additional initialization code here
+        self.kl_reg = kl_reg
+        self.kl_penalty = kl_penalty
 
+    def kl_divergence(self, p, q):
+        """Compute the KL divergence between two distributions p and q.
+        
+        D_KL(p || q) = sum_i p_i * log(p_i / q_i)
+        """
+        return jnp.sum(p * jnp.log(p / q))
+    
     def loss_function(
         self,
         policy,
@@ -25,25 +43,41 @@ class SequentialImportanceSamplingEstimator(Estimator):
         logged_propensities,
         losses_list,
     ):
-        """return the loss function for the mixture estimator
-
-        Args:
-            theta (Array):parameter of the policy to optimize
-            features_list (list): list of the past context sampled from the previous round
-            actions_list (list): list of the past actions sampled from the previous round
-            logged_propensities_matrix (Array): matrix of the logged propensities for all the previous rounds
-            losses_list (list): list of the past losses sampled from the previous round
-
-        Returns:
-            float: the mixture estimator objective
         """
-        list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
-
-        # self.policy.parameter = theta
-        # policy = self.policy
+        Compute the loss function for the sequential importance sampling estimator with optional KL regularization.
+        
+        This function uses only the last round (most recent context, targets, actions, logged propensities, and losses).
+        It retrieves the policy's predicted propensities for the last round, then computes a weighted loss using
+        your transformation function. If KL regularization is enabled, it adds a penalty based on the divergence between
+        the predicted and logged propensities.
+        
+        Args:
+            policy (Policy): The logging policy.
+            features_list (list): List of feature arrays from previous rounds.
+            targets_list (list): List of target arrays from previous rounds.
+            actions_list (list): List of action arrays from previous rounds.
+            logged_propensities (Array): Logged propensities (e.g., shape [num_rounds, num_samples, num_rounds]).
+            losses_list (list): List of loss arrays from previous rounds.
+        
+        Returns:
+            float: The sequential importance sampling estimator objective.
+        """
+        # Determine the number of samples in each round
+        list_len_samples = [len(features) for features in features_list]
+        
+        # Use only the last round's data
         predictions = policy.get_propensity(
             actions_list[-1], features_list[-1], targets_list[-1]
         )
         logged_propens = logged_propensities[-1, : list_len_samples[-1], -1]
-        estimate = losses_list[-1]*self.transform_weights(predictions, logged_propens,policy.propensity_type )
-        return self.objective_function(estimate)
+        
+        # Compute the weighted loss for the last round
+        estimate = losses_list[-1] * self.transform_weights(
+            predictions, logged_propens, policy.propensity_type
+        )
+        
+        if self.kl_penalty:
+            kl_div = self.kl_divergence(predictions, logged_propens)
+            return self.objective_function(estimate) + self.kl_reg * kl_div
+        else:
+            return self.objective_function(estimate)

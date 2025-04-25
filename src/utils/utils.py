@@ -160,7 +160,7 @@ def make_baselines_skylines(
             pistar = MultiOutputClassifier(base_clf, n_jobs=n_jobs)
             pistar.fit(X_train, y_train)
 
-    n_0 = int(len(X_train) * 0.05)
+    n_0 = int(len(X_train) * 0.1)
     # print('learning pi0 on', n_0, 'data points')
     X_0 = X_train[-n_0:, :]
     y_0 = y_train[-n_0:, :]

@@ -27,7 +27,7 @@ class DiscretePolicy(Policy):
         epsilon=0,
         sigma=None,
         log_sigma=None,
-        type=None,
+        type='discrete',
         contextual_model=None,
         propensity_type="logarithmic",
     ):
@@ -105,6 +105,10 @@ class DiscretePolicy(Policy):
 
         propensities = np.array(sigm)
         propensities[zero_chosen] = 1 - sigm[zero_chosen]
+        if np.any(propensities <= 0):
+            print("Invalid propensities detected:", propensities)
+            raise ValueError("Propensities contain zero or negative values.")
+
 
         log_propensities = jnp.log(propensities).sum(axis=1)
 
@@ -151,3 +155,5 @@ class DiscretePolicy(Policy):
         return (fn + fp) / (targets.shape[0] * targets.shape[1])
 
 
+
+        

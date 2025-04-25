@@ -4,6 +4,8 @@ from environment.env_tmc2007 import tmc2007
 from environment.env_yeast import yeast
 from environment.env_toy import ToyEnvironment
 from environment.env_scene import scene
+from environment.env_discrete_synthetic import discrete_synthetic
+from environment.env_multiclass import Multiclass
 
 from estimator.is_estimator import ImportanceSamplingEstimator
 from estimator.mis_estimator import MultipleImportanceSamplingEstimator
@@ -14,6 +16,7 @@ from estimator.multi_mixt_estimator import MultiMixtureEstimator
 
 from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
+from policy.multiclass_policy import MulticlassPolicy
 
 import numpy as np
 from scipy.stats import norm
@@ -24,11 +27,22 @@ from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
 
 
-
-
-env_dico = {"advertising": Advertising, "pricing": Pricing, 'tmc2007': tmc2007, 'yeast': yeast, 'toy_env': ToyEnvironment, 'scene': scene}
-
-
+env_dico = {
+    "advertising": Advertising,
+    "pricing": Pricing,
+    "tmc2007": tmc2007,
+    "yeast": yeast,
+    "toy_env": ToyEnvironment,
+    "scene": scene,
+    "discrete_synthetic": discrete_synthetic,
+    "synthetic_20_5": Multiclass,
+    "synthetic_50_5": Multiclass,
+    "synthetic_20_3": Multiclass,
+    "synthetic_50_3": Multiclass,
+    "iris": Multiclass,
+    "wine": Multiclass,
+    "breast_cancer": Multiclass,
+}
 
 
 def get_env_by_name(name, random_seed=42):
@@ -38,7 +52,8 @@ def get_env_by_name(name, random_seed=42):
 def uniform_split(total_samples, M, n_0):
     return [total_samples // M] * M
 
-def gaussian_split(total_samples, M,n_0):
+
+def gaussian_split(total_samples, M, n_0):
     # Generate M points from a Gaussian distribution
 
     x = np.linspace(-3, 3, M + 1)  # M+1 points to create M intervals
@@ -49,8 +64,10 @@ def gaussian_split(total_samples, M,n_0):
     split_points = np.diff(cdf_values)  # Get the differences to create intervals
     return (split_points * total_samples).astype(int)
 
-def doubling_split(total_samples, M,n_0):
-    return [n_0 * 2 ** i for i in range(M)]
+
+def doubling_split(total_samples, M, n_0):
+    return [n_0 * 2**i for i in range(M)]
+
 
 def linear_split(total_samples, M, n_0):
     # Start with arithmetic sequence 1, 2, 3, ..., M
@@ -80,57 +97,82 @@ def linear_split(total_samples, M, n_0):
 
     return int_seq
 
+
 def find_max_x(y, M):
     x = 0
-    while (x + 1) * (2 ** (M - 1)) < y :
+    while (x + 1) * (2 ** (M - 1)) < y:
 
         x += 1
     return x
 
 
-
-def split_method(method,total_samples,M,n_0,dataset):
-    if dataset.name in ['tmc2007','yeast','scene']:
+def split_method(method, total_samples, M, n_0, dataset):
+    if dataset.name in [
+        "tmc2007",
+        "yeast",
+        "scene",
+        "discrete_synthetic",
+        "synthetic_10_5",
+        "synthetic_20_5",
+        "synthetic_10_3",
+        "synthetic_20_3",
+        "iris",
+        "wine",
+        "breast_cancer",
+    ]:
         if method == "uniform":
-           return uniform_split(dataset.n_samples, M,n_0)
-        
+            return uniform_split(dataset.n_samples, M, n_0)
+
         elif method == "gaussian":
-            return gaussian_split(dataset.n_samples, M,n_0)
+            return gaussian_split(dataset.n_samples, M, n_0)
         elif method == "doubling":
-            x=find_max_x(dataset.n_samples,M)
+            x = find_max_x(dataset.n_samples, M)
             samples = [dataset.n_samples]
             for _ in range(M):
                 samples += [int(samples[-1] / 2)]
             m = sorted([_ for _ in samples if _ > x])
-            return np.r_[m[0],np.array(m[1:])-np.array(m[:-1])]
-        
+            return np.r_[m[0], np.array(m[1:]) - np.array(m[:-1])]
+
         elif method == "linear_split":
-            return linear_split(dataset.n_samples, M,n_0)
-            
+            return linear_split(dataset.n_samples, M, n_0)
+
         else:
             raise ValueError("Unknown split method")
-
 
     else:
 
         if method == "uniform":
-            return uniform_split(total_samples, M,n_0)
+            return uniform_split(total_samples, M, n_0)
         elif method == "gaussian":
-            return gaussian_split(total_samples, M,n_0)
+            return gaussian_split(total_samples, M, n_0)
         elif method == "doubling":
-            return doubling_split(total_samples, M,n_0)
+            return doubling_split(total_samples, M, n_0)
         elif method == "linear_split":
-            return linear_split(total_samples, M,n_0)
+            return linear_split(total_samples, M, n_0)
         else:
             raise ValueError("Unknown split method")
-        
 
 
-dic_estimator = { 'mis': MultipleImportanceSamplingEstimator, 'is': ImportanceSamplingEstimator, 'sis': SequentialImportanceSamplingEstimator, 'mixt': MixtureEstimator,'multi_mixt': MultiMixtureEstimator}
+dic_estimator = {
+    "mis": MultipleImportanceSamplingEstimator,
+    "is": ImportanceSamplingEstimator,
+    "sis": SequentialImportanceSamplingEstimator,
+    "mixt": MixtureEstimator,
+    "multi_mixt": MultiMixtureEstimator,
+}
+
+
 def get_estimator_by_name(name):
     return dic_estimator[name]
 
-policy_dic = {"continuous": ContinuousPolicy, "discrete": DiscretePolicy}
+
+policy_dic = {
+    "continuous": ContinuousPolicy,
+    "discrete": DiscretePolicy,
+    "multiclass": MulticlassPolicy,
+}
+
+
 def get_policy_from_type(name):
     return policy_dic[name]
 
@@ -138,13 +180,19 @@ def get_policy_from_type(name):
 def verify_settings(settings):
     if settings["env_name"] in ["pricing", "advertising", "toy_env"]:
         if settings["policy_type"] != "continuous":
-            raise ValueError("For 'pricing' or 'advertising' environments, the policy type should always be 'continuous'.")
-    
+            raise ValueError(
+                "For 'pricing' or 'advertising' environments, the policy type should always be 'continuous'."
+            )
+
     if settings["policy_type"] == "continuous":
         if settings["pdf_type"] not in ["log_normal", "normal"]:
-            raise ValueError("For 'continuous' policy type, the pdf_type should always be either 'log_normal' or 'normal'.")
-
-
+            raise ValueError(
+                "For 'continuous' policy type, the pdf_type should always be either 'log_normal' or 'normal'."
+            )
+    if settings["policy_type"] == "discrete":
+        settings["pdf_type"] = "discrete"
+    if settings["policy_type"] == "multiclass":
+        settings["pdf_type"] = "multiclass"
 
 
 def assessing_list_samples(env, list_samples):
@@ -152,10 +200,12 @@ def assessing_list_samples(env, list_samples):
         return list_samples
     else:
         if env.X_train is None:
-            raise ValueError("env.X_train is None. Ensure that the data is properly loaded.")
-        
+            raise ValueError(
+                "env.X_train is None. Ensure that the data is properly loaded."
+            )
+
         if list_samples is None:
-            raise ValueError("list_samples is None. Ensure that the list of samples is properly generated.")
+            raise ValueError(
+                "list_samples is None. Ensure that the list of samples is properly generated."
+            )
         return list_samples
-       
-   

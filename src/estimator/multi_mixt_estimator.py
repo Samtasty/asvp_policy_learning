@@ -4,15 +4,32 @@ import jax.numpy as jnp
 from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
 
+
 def make_freq(list):
     return [list[i] / sum(list) for i in range(len(list))]
 
 
-
 class MultiMixtureEstimator(Estimator):
-    def __init__(self,policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+    def __init__(
+        self,
+        policy,
+        clipping_parameter=1e-6,
+        lambda_=1e-4,
+        variance_penalty=True,
+        kl_reg=0.01,
+        kl_penalty=True,
+    ):
         super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
-        # Add any additional initialization code here
+        self.kl_reg = kl_reg
+        self.kl_penalty = kl_penalty
+
+    def kl_divergence(self, p, q):
+        """Compute the KL divergence between two distributions p and q.
+
+        The KL divergence is defined as:
+            D_KL(p || q) = sum_i p_i * log(p_i / q_i)
+        """
+        return jnp.sum(p * jnp.log(p / q))
 
     def loss_function(
         self,
@@ -36,29 +53,43 @@ class MultiMixtureEstimator(Estimator):
             float: the mixture estimator objective
         """
         list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
-        
 
         freq_len_samples = [a / sum(list_len_samples) for a in list_len_samples]
 
         loss_per_round = []
+        kl_per_round = []
 
-        predictions=[policy.get_propensity(
-                    actions_list[m], features_list[m], targets_list[m]
-                ) for m in range(len(list_len_samples))]
+        predictions = [
+            policy.get_propensity(actions_list[m], features_list[m], targets_list[m])
+            for m in range(len(list_len_samples))
+        ]
         for i, j in enumerate(list_len_samples):
-            loss_per_per=[]
-            for m in range(i+1):
-                mixt_propens = logged_propensities_matrix[m, :list_len_samples[m], :i+1] @ make_freq(list_len_samples[:i+1])
-               
+            loss_per_per = []
+            for m in range(i + 1):
+                mixt_propens = logged_propensities_matrix[
+                    m, : list_len_samples[m], : i + 1
+                ] @ make_freq(list_len_samples[: i + 1])
+
                 loss_per_per.append(
-                    losses_list[m]*self.transform_weights(predictions[m], mixt_propens,policy.propensity_type )
+                    losses_list[m]
+                    * self.transform_weights(
+                        predictions[m], mixt_propens, policy.propensity_type
+                    )
                 )
-            
-            
+
+            if self.kl_penalty:
+                kl_div = self.kl_divergence(predictions[i], mixt_propens)
+                kl_per_round.append(kl_div)
 
             loss_per_round.append(loss_per_per)
-            
 
-            
-        estimate = jnp.concatenate([jnp.concatenate(loss_per_round[j]) for j in range(len(loss_per_round))])
-        return self.objective_function(estimate)
+        estimate = jnp.concatenate(
+            [jnp.concatenate(loss_per_round[j]) for j in range(len(loss_per_round))]
+        )
+
+        if self.kl_penalty:
+            # Convert the list of scalar KL divergences into a JAX array and sum them
+            kl_total = jnp.sum(jnp.array(kl_per_round))
+            return self.objective_function(estimate) + self.kl_reg * kl_total
+        else:
+            return self.objective_function(estimate)

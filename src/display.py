@@ -291,7 +291,7 @@ if __name__ == "__main__":
         "--env_name",
         nargs="?",
         default="yeast/yeast",
-        choices=["yeast", "pricing", "tmc2007", "advertising", "toy_env","scene"],
+        choices=["yeast", "pricing", "tmc2007", "advertising", "toy_env","scene",'discrete_synthetic'],
         help="environment name",
     )
     parser.add_argument(
@@ -315,7 +315,7 @@ if __name__ == "__main__":
     elif args.policy_type == "discrete":
         results_list = Parallel(n_jobs=-1)(
             delayed(sis_vs_is_vs_mis_vs_mixt_vs_multimixt)(results, dataset_name, args, lambda_grid)
-            for dataset_name in ["yeast", "tmc2007",'scene']
+            for dataset_name in ["yeast", "tmc2007",'scene','discrete_synthetic']
         )
         # Combine results
         for result in results_list:

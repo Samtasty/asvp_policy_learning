@@ -11,6 +11,8 @@ import numpy as np
 from policy.base_policy import Policy
 from policy.continuous_policy import ContinuousPolicy
 from policy.discrete_policy import DiscretePolicy
+from policy.multiclass_policy import MulticlassPolicy
+import ipdb
 
 class Estimator(object):
     """base class for all estimators
@@ -46,6 +48,10 @@ class Estimator(object):
 
 
     def transform_weights(self,propensities,logged_propensities,propensity_type):
+
+        
+
+        
         if propensity_type == "normal":
             if self.clipping_parameter:
                 return propensities/(logged_propensities+self.clipping_parameter*propensities)
@@ -68,7 +74,7 @@ class Estimator(object):
     def objective_function(self,estimate):
         if self.variance_penalty:
             
-            return jnp.sum(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
+            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
         else:
             return jnp.sum(estimate)
         
@@ -77,9 +83,11 @@ class Estimator(object):
         def _loss(theta):
             if type == "normal" or type == "log_normal":
                 policy = ContinuousPolicy(theta, type=type,sigma=env.logging_scale,log_sigma=env.start_sigma, contextual_model=model ,random_seed=seed)
-            else:
+            if type == "discrete":
 
                 policy = DiscretePolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
+            elif type == "multiclass":
+                policy=  MulticlassPolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
             return self.loss_function(
                 policy,
                 env.list_of_features,
@@ -97,13 +105,14 @@ class Estimator(object):
                                          tol=tol)
     
         # Run the optimizer and capture the result
-        result = optimizer.run(self.policy.parameter)
+        initial_param= self.policy.parameter.copy()
+        result = optimizer.run(initial_param)
         parameter_opt = result.params
 
         self.list_of_parameters.append(parameter_opt)
 
         fun_val = result.state.fun_val
-
+        
         return parameter_opt, fun_val
       
 
