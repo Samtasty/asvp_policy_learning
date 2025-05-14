@@ -257,7 +257,7 @@ def make_pi0(
 
     # Train the baseline model on the full dataset
 
-    n_0 = int(len(X_train) * 0.1)
+    n_0 = int(len(X_train) * 0.2)
     # print('learning pi0 on', n_0, 'data points')
     X_0 = X_train[-n_0:, :]
     y_0 = y_train[-n_0:, :]

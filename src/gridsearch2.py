@@ -218,6 +218,7 @@ def main():
 
         # First legend: Estimators (color)
         est_lines, est_labels = zip(*estimator_handles)
+        
         legend1 = ax.legend(est_lines, est_labels, title="Estimator", loc='upper left', bbox_to_anchor=(1, 0.88))
         ax.add_artist(legend1)
 

@@ -1,0 +1,6 @@
+# Ignore figures and results directories
+figures/
+results/
+data/
+dataframes/
+
