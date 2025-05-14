@@ -3,9 +3,9 @@ from policy.base_policy import Policy
 import numpy as np
 
 import jax
-import jax.numpy as jnp
 
-from jax.scipy.special import expit as jexpit
+
+from scipy.special import expit as jexpit
 
 
 class DiscretePolicy(Policy):
@@ -45,7 +45,7 @@ class DiscretePolicy(Policy):
 
     def create_start_parameter(self, env):
         d = env.dimension
-        beta = jnp.array(np.zeros(d))
+        beta = np.array(np.zeros(d))
         self.parameter = beta
 
     def context_modelling(self, features):
@@ -67,17 +67,18 @@ class DiscretePolicy(Policy):
         # Implement the logic to select an action based on the state
 
         wx = self.context_modelling(features)
-        unif_wx = jnp.zeros(wx.shape)
+        unif_wx = np.zeros(wx.shape)
         actions_sign = 2 * actions - 1
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx
         )
-        log_propensities = jnp.log(sigm).sum(axis=1)
+
+        log_propensities = np.log(sigm).sum(axis=1)
         if self.propensity_type == "logarithmic":
 
             return log_propensities
         else:
-            propensities = jnp.exp(log_propensities)
+            propensities = np.exp(log_propensities)
             return propensities
 
     def get_actions_and_propensities(self, features, targets):
@@ -93,8 +94,8 @@ class DiscretePolicy(Policy):
 
         n, k = features.shape[0], targets.shape[1]
         wx = self.context_modelling(features)
-        unif_wx = jnp.zeros(wx.shape)
-        actions_sign = jnp.array(2 * targets - 1)
+        unif_wx = np.zeros(wx.shape)
+        actions_sign = np.array(2 * targets - 1)
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx
         )
@@ -110,13 +111,13 @@ class DiscretePolicy(Policy):
             raise ValueError("Propensities contain zero or negative values.")
 
 
-        log_propensities = jnp.log(propensities).sum(axis=1)
+        log_propensities = np.log(propensities).sum(axis=1)
 
         if self.propensity_type == "logarithmic":
 
             return actions, log_propensities
         else:
-            propensities = jnp.exp(log_propensities)
+            propensities = np.exp(log_propensities)
             return actions, propensities
 
     def online_evaluation(self, env):
@@ -133,7 +134,7 @@ class DiscretePolicy(Policy):
         # y_invert = 1 - targets
 
         # wx = self.context_modelling(contexts)
-        # unif_wx  = jnp.zeros(wx.shape)
+        # unif_wx  = np.zeros(wx.shape)
         # actions_sign = 2 * y_invert - 1
         # sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
         #     actions_sign * unif_wx
@@ -141,7 +142,7 @@ class DiscretePolicy(Policy):
 
         # return sigm.sum() / (targets.shape[1] * targets.shape[0])
         wx = self.context_modelling(contexts)
-        unif_wx = jnp.zeros(wx.shape)
+        unif_wx = np.zeros(wx.shape)
         actions_sign = 2 * targets - 1
         sigm = (1 - self.epsilon) * jexpit(actions_sign * wx) + self.epsilon * jexpit(
             actions_sign * unif_wx

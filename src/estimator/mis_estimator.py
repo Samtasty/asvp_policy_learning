@@ -1,6 +1,4 @@
 import numpy as np
-import jax
-import jax.numpy as jnp
 
 
 from estimator.base_estimator import Estimator
@@ -15,14 +13,24 @@ class MultipleImportanceSamplingEstimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True, kl_reg=0.01, kl_penalty=True):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
         self.kl_penalty = kl_penalty  # Ensure this is set correctly
         self.kl_reg = kl_reg  # Ensure this is set correctly
 
-    def kl_divergence(self, p, q):
-        """Compute the KL divergence between two distributions p and q."""
-        return jnp.sum(p * jnp.log(p / q))
+    def kl_divergence(self, p, q,propensity_type):
+
+        """Compute the KL divergence between two distributions p and q.
+        
+        D_KL(p || q) = sum_i p_i * log(p_i / q_i)
+        """
+
+        if propensity_type == "normal":
+
+            return np.mean(p * np.log(p / q),axis=0)
+        elif propensity_type == "logarithmic":
+            probs=np.exp(p)
+            return np.mean(probs * (p-q),axis=0)
 
 
     def loss_function(
@@ -55,8 +63,13 @@ class MultipleImportanceSamplingEstimator(Estimator):
                 actions_list[i], features_list[i], targets_list[i]
             )
 
+            if np.isnan(propensities).any():
+                ipdb.set_trace()
+                print(f"Warning: propensities is NaN at iteration {len(list_len_samples)}")
             mis_propens = logged_propensities_matrix[i, :j, i]
- 
+            if np.isnan(mis_propens).any():
+                ipdb.set_trace()
+                print(f"Warning: propensities is NaN at iteration {len(list_len_samples)}")
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type )
             )
@@ -66,22 +79,22 @@ class MultipleImportanceSamplingEstimator(Estimator):
                 # KL divergence for the current round
             if self.kl_penalty:
                 kl_div = self.kl_divergence(
-                    propensities, mis_propens
+                    propensities, mis_propens,policy.propensity_type
                 )
 
    
                 kl_per_round.append(kl_div)
                 
-                
+            
 
-        estimate = jnp.concatenate(loss_per_round)
+        estimate = np.concatenate(loss_per_round)
 
   
   
 
         if self.kl_penalty:  # Check if KL penalty is enabled
-            kl_div = jnp.sum(jnp.array(kl_per_round))
+            kl_div = np.mean(np.array(kl_per_round))
             return self.objective_function(estimate) + self.kl_reg * kl_div
         else:
-            return self.objective_function(estimate)
-        
+            return self.objective_function(estimate)  # Ensure compatibility with scipy
+

@@ -5,7 +5,7 @@ from abc import ABCMeta, abstractmethod
 import numpy as np
 
 import jax
-import jax.numpy as jnp
+import numpy as np
 from policy.base_policy import Policy
 
 
@@ -18,8 +18,8 @@ def log_normal(action, mu, sigma):
         mu (np.array): parameter of log normal pdf
         sigma (np.array): parameter of log normal pdf
     """
-    return jnp.exp(-((jnp.log(action) - mu) ** 2) / (2 * sigma**2)) / (
-        action * sigma * jnp.sqrt(2 * jnp.pi)
+    return np.exp(-((np.log(action) - mu) ** 2) / (2 * sigma**2)) / (
+        action * sigma * np.sqrt(2 * np.pi)
     )
 
 
@@ -31,7 +31,7 @@ def normal(action, mu, sigma):
         mu (np.array): parameter of normal pdf
         sigma (np.array): parameter of normal pdf
     """
-    return jnp.exp(-((action - mu) ** 2) / (2 * sigma**2)) / (sigma * jnp.sqrt(2 * jnp.pi))
+    return np.exp(-((action - mu) ** 2) / (2 * sigma**2)) / (sigma * np.sqrt(2 * np.pi))
 
 
 
@@ -101,7 +101,7 @@ class ContinuousPolicy(Policy):
                         targets (np.array): Target values.
 
                     Returns:
-                        jnp.array: Propensity scores.
+                        np.array: Propensity scores.
                     """
 
 

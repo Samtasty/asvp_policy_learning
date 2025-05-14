@@ -12,6 +12,8 @@ from estimator.mis_estimator import MultipleImportanceSamplingEstimator
 from estimator.mixture_estimator import MixtureEstimator
 from estimator.sis_estimator import SequentialImportanceSamplingEstimator
 from estimator.multi_mixt_estimator import MultiMixtureEstimator
+from estimator.random_mixture_estimator import RandomMixtureEstimator
+from estimator.sequential_mixture_estimator import SequentialMixtureEstimator
 
 
 from policy.continuous_policy import ContinuousPolicy
@@ -112,9 +114,9 @@ def split_method(method, total_samples, M, n_0, dataset):
         "yeast",
         "scene",
         "discrete_synthetic",
-        "synthetic_10_5",
+        "synthetic_50_5",
         "synthetic_20_5",
-        "synthetic_10_3",
+        "synthetic_50_3",
         "synthetic_20_3",
         "iris",
         "wine",
@@ -159,7 +161,8 @@ dic_estimator = {
     "sis": SequentialImportanceSamplingEstimator,
     "mixt": MixtureEstimator,
     "multi_mixt": MultiMixtureEstimator,
-}
+    "r_mixt": RandomMixtureEstimator,
+    "sr_mixt": SequentialMixtureEstimator,}
 
 
 def get_estimator_by_name(name):

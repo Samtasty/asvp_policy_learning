@@ -15,7 +15,6 @@ from sklearn.preprocessing import add_dummy_feature
 
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.datasets import make_multilabel_classification
-import jax.numpy as jnp
 
 from src.utils.utils import make_baselines_skylines
 
@@ -140,12 +139,12 @@ class discrete_synthetic(Environment):
             if np.any(propensities <= 0):
                 print("Invalid propensities detected:", propensities)
                 raise ValueError("Propensities contain zero or negative values.")
-            log_propensities = jnp.log(propensities).sum(axis=1)
+            log_propensities = np.log(propensities).sum(axis=1)
 
             if self.propensity_type == "logarithmic":
                 return log_propensities
             else:
-                propensities = jnp.exp(log_propensities)
+                propensities = np.exp(log_propensities)
                 return propensities
 
         def get_actions_and_propensities(self, features, targets):
@@ -165,7 +164,7 @@ class discrete_synthetic(Environment):
             zero_chosen = np.where(actions == 0)
             propensities = np.array(probas)
             propensities[zero_chosen] = 1 - probas[zero_chosen]
-            log_propensities = jnp.log(propensities).sum(axis=1)
+            log_propensities = np.log(propensities).sum(axis=1)
 
     # Debugging: Check for invalid propensities
             if np.any(propensities <= 0):
@@ -175,7 +174,7 @@ class discrete_synthetic(Environment):
             if self.propensity_type == "logarithmic":
                 return actions, log_propensities
             else:
-                propensities = jnp.exp(log_propensities)
+                propensities = np.exp(log_propensities)
 
                 return actions, propensities
 

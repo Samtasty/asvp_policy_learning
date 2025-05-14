@@ -29,7 +29,7 @@ def offline_validation_experiments(estimator, dataset_name, args, lambda_grid):
         return experiment(args=args)
 
     # Parallelize the loop over random_seed
-    histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(10,20,2))
+    histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(60,80,2))
 
     # Process results
     losses = np.array([history.online_loss for history in histories])
@@ -76,7 +76,7 @@ def a_posteriori_experiments(estimator, dataset_name, args, lambda_grid):
             return experiment(args=args)
 
         # Parallelize the loop over random_seed
-        histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(10,20,2))
+        histories = Parallel(n_jobs=-1)(delayed(run_experiment)(random_seed) for random_seed in range(60,80,2))
 
         # Process results
         losses = np.array([history.online_loss for history in histories])
@@ -134,6 +134,14 @@ def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_gr
     multi_mixt_losses, multi_mixt_losses_std, _, _, _, _ = a_posteriori_experiments(
         "multi_mixt", dataset_name, args, lambda_grid
     )
+
+    #RANDOM
+
+    rdm_mixt_losses, rdm_mixt_losses_std, _, _, _, _ = a_posteriori_experiments(
+        "r_mixt", dataset_name, args, lambda_grid
+    )    
+
+
     # Ensure rollouts array has the same length as the loss arrays
     num_rollouts = len(is_losses)
     rollouts = np.arange(1, num_rollouts + 1)
@@ -141,7 +149,7 @@ def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_gr
     fig, ax1 = plt.subplots(
         ncols=1,
         constrained_layout=True,
-        figsize=(8, 6),
+        figsize=(14, 9),
         dpi=100,
         facecolor="w",
         edgecolor="k",
@@ -189,11 +197,19 @@ def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_gr
         alpha=0.25,
         color="purple",
     )
+    ax1.plot(rollouts, rdm_mixt_losses, "o-", color="black", label="RDM-MIXT")
+    ax1.fill_between(
+        rollouts,
+        rdm_mixt_losses - rdm_mixt_losses_std,
+        rdm_mixt_losses + rdm_mixt_losses_std,
+        alpha=0.25,
+        color="black",
+    )
     ax1.set_ylabel("Loss")
     ax1.legend(loc="best")
 
     # Ensure the figures directory exists
-    figures_dir = os.path.join("figures", dataset_name)
+    figures_dir = os.path.join("figures",args.policy_type, dataset_name)
     ensure_dir(figures_dir)
 
     # Save the figure with relevant information in the filename
@@ -207,6 +223,7 @@ def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_gr
     mis_perf, mis_std = mis_losses[-1], mis_losses_std[-1]
     mixt_perf, mixt_std = mixt_losses[-1], mixt_losses_std[-1]
     multi_mixt_perf, multi_mixt_std = multi_mixt_losses[-1], multi_mixt_losses_std[-1]
+    rdm_mixt_perf, rdm_mixt_std = rdm_mixt_losses[-1], rdm_mixt_losses_std[-1]
 
     results["dataset"] += [dataset_name]
     results["Baseline"] += ["$%.3f \pm %.3f$" % (baseline_perf, baseline_std)]
@@ -215,6 +232,7 @@ def sis_vs_is_vs_mis_vs_mixt_vs_multimixt(results, dataset_name, args, lambda_gr
     results["Mis"] += ["$%.3f \pm %.3f$" % (mis_perf, mis_std)]
     results["Mixt"] += ["$%.3f \pm %.3f$" % (mixt_perf, mixt_std)]
     results["MultiMixt"] += ["$%.3f \pm %.3f$" % (multi_mixt_perf, multi_mixt_std)]
+    results["RDM-Mixt"] += ["$%.3f \pm %.3f$" % (multi_mixt_perf, multi_mixt_std)]
     results["Skyline"] += ["$%.3f \pm %.3f$" % (skyline_perf, skyline_std)]
 
     return results
@@ -231,14 +249,14 @@ if __name__ == "__main__":
         "--policy_type",
         nargs="?",
         default="discrete",
-        choices=["discrete", "continuous"],
+        choices=["discrete", "continuous","multiclass"],
         help="policy type",
     )
     parser.add_argument(
         "--estimator",
         nargs="?",
         default="mis",
-        choices=["mis", "mixt", "is", "sis",'multi_mixt'],
+        choices=["mis", "mixt", "is", "sis",'multi_mixt','r_mixt'],
         help="estimator type",
     )
     parser.add_argument(
@@ -298,6 +316,19 @@ if __name__ == "__main__":
         "--display", nargs="?", type=bool, default=False, help="display flag"
     )
 
+    parser.add_argument(
+        "--kl_reg",
+        nargs="?",
+        type=float,
+        default=0.01,
+        help="KL regularization parameter",
+    )
+
+    parser.add_argument(
+        "--kl_penalty",
+        action="store_true",  # Use store_false to disable KL penalty
+        help="Disable KL penalty (default: True).",
+    )
     args = parser.parse_args()
 
     lambda_grid = np.array([1e-5])
@@ -312,7 +343,7 @@ if __name__ == "__main__":
         for result in results_list:
             results.update(result)
 
-    elif args.policy_type == "discrete":
+    if args.policy_type == "discrete":
         results_list = Parallel(n_jobs=-1)(
             delayed(sis_vs_is_vs_mis_vs_mixt_vs_multimixt)(results, dataset_name, args, lambda_grid)
             for dataset_name in ["yeast", "tmc2007",'scene','discrete_synthetic']
@@ -320,6 +351,17 @@ if __name__ == "__main__":
         # Combine results
         for result in results_list:
             results.update(result)
+
+    elif args.policy_type == "multiclass":
+        results_list = Parallel(n_jobs=-1)(
+            delayed(sis_vs_is_vs_mis_vs_mixt_vs_multimixt)(results, dataset_name, args, lambda_grid)
+            for dataset_name in [ "synthetic_50_5","synthetic_20_5","synthetic_50_3", "synthetic_20_3","iris","wine","breast_cancer"]
+        )
+        # Combine results
+        for result in results_list:
+            results.update(result)
+
+
 
     # Ensure the dataframes directory exists
     dataframes_dir = "dataframes"

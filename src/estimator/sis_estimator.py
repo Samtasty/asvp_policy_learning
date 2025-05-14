@@ -1,6 +1,6 @@
 import jax
-import jax.numpy as jnp
-
+import numpy as np
+import ipdb
 from estimator.base_estimator import Estimator
 
 class SequentialImportanceSamplingEstimator(Estimator):
@@ -22,18 +22,26 @@ class SequentialImportanceSamplingEstimator(Estimator):
     """
     
     def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, 
-                 variance_penalty=True, kl_reg=0.01, kl_penalty=True):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
+                 variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
         self.kl_reg = kl_reg
         self.kl_penalty = kl_penalty
 
-    def kl_divergence(self, p, q):
+    def kl_divergence(self, p, q,propensity_type):
+
         """Compute the KL divergence between two distributions p and q.
         
         D_KL(p || q) = sum_i p_i * log(p_i / q_i)
         """
-        return jnp.sum(p * jnp.log(p / q))
-    
+
+        if propensity_type == "normal":
+
+            return np.mean(p * np.log(p / q),axis=0)
+        elif propensity_type == "logarithmic":
+            probs=np.exp(p)
+            return np.mean(probs * (p-q),axis=0)
+
+
     def loss_function(
         self,
         policy,
@@ -77,7 +85,7 @@ class SequentialImportanceSamplingEstimator(Estimator):
         )
         
         if self.kl_penalty:
-            kl_div = self.kl_divergence(predictions, logged_propens)
+            kl_div = self.kl_divergence(predictions, logged_propens,policy.propensity_type)
             return self.objective_function(estimate) + self.kl_reg * kl_div
         else:
             return self.objective_function(estimate)

@@ -3,10 +3,9 @@ from policy.base_policy import Policy
 import numpy as np
 
 import jax
-import jax.numpy as jnp
 
-from jax.scipy.special import expit as jexpit
-from jax.nn import softmax
+
+from scipy.special import softmax
 import ipdb
 
 
@@ -44,7 +43,7 @@ class MulticlassPolicy(Policy):
 
     def create_start_parameter(self, env):
         d = env.dimension
-        beta = jnp.array(np.zeros(d))
+        beta = np.array(np.zeros(d))
         self.parameter = beta
 
     def context_modelling(self, features):
@@ -69,7 +68,7 @@ class MulticlassPolicy(Policy):
         
 
         probabilities = softmax(logits, axis=1)
-        propensities = probabilities[np.arange(actions.shape[0]), actions]
+        propensities = probabilities[list(range(len(actions))), actions]
         return propensities
 
     def get_actions_and_propensities(self, features, targets):
@@ -93,10 +92,9 @@ class MulticlassPolicy(Policy):
             r = np.random.rand()
             action = np.searchsorted(cumsum, r)
             actions.append(action)
-        actions = np.array(actions)
+        actions = np.array(actions).astype(int)
         
-
-        propensities = probabilities[np.arange(actions.shape[0]), actions]
+        propensities = probabilities[list(range(len(actions))), actions]
         return actions, propensities
 
     def online_evaluation(self, env):

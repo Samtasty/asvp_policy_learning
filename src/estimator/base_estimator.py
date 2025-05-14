@@ -1,12 +1,8 @@
 import os
 import sys
 from abc import ABCMeta, abstractmethod
-
-
-import jaxopt
-
-import jax.numpy as jnp
 import numpy as np
+from scipy.optimize import minimize  # Use scipy for optimization
 
 from policy.base_policy import Policy
 from policy.continuous_policy import ContinuousPolicy
@@ -14,14 +10,15 @@ from policy.discrete_policy import DiscretePolicy
 from policy.multiclass_policy import MulticlassPolicy
 import ipdb
 
+
 class Estimator(object):
-    """base class for all estimators
+    """Base class for all estimators
 
     Args:
-        object (class): base class for all estimators
+        object (class): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True):
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,seed=42):
         """Initializes the Estimator.
 
         Parameters
@@ -34,61 +31,62 @@ class Estimator(object):
             Additional arguments.
 
         """
-        self.rng = np.random.RandomState(123)
+        self.rng = np.random.RandomState(seed)
         self.clipping_parameter = clipping_parameter
         self.policy = policy
         self.list_of_parameters = []
-        self.lambda_=lambda_
-        self.variance_penalty=variance_penalty #do you want regular ERM or CRM
-
+        self.lambda_ = lambda_
+        self.variance_penalty = variance_penalty  # Regular ERM or CRM
 
     @abstractmethod
-    def loss_function(self, policy, features,targets, actions, propensities, losses):
+    def loss_function(self, policy, features, targets, actions, propensities, losses):
         pass
 
-
-    def transform_weights(self,propensities,logged_propensities,propensity_type):
-
-        
-
-        
+    def transform_weights(self, propensities, logged_propensities, propensity_type):
         if propensity_type == "normal":
             if self.clipping_parameter:
-                return propensities/(logged_propensities+self.clipping_parameter*propensities)
+                return propensities / (logged_propensities + self.clipping_parameter * propensities)
             else:
-                return propensities/logged_propensities
+                return propensities / logged_propensities
         elif propensity_type == "logarithmic":
             if self.clipping_parameter:
-                a=propensities-(logged_propensities+ self.clipping_parameter*propensities)
-                b=jnp.clip(a, -50, 50)
-                
-                return jnp.exp(b)
+                a = propensities - (logged_propensities + self.clipping_parameter * propensities)
+                b = np.clip(a, -50, 50)
+                return np.exp(b)
             else:
-                a=propensities-logged_propensities
-                b=jnp.clip(a, -50, 50)
-                return jnp.exp(b)
+                a = propensities - logged_propensities
+                b = np.clip(a, -50, 50)
+                return np.exp(b)
 
+    def objective_function(self, estimate):
 
-        
-
-    def objective_function(self,estimate):
         if self.variance_penalty:
-            
-            return jnp.mean(estimate)+self.lambda_*jnp.sqrt(jnp.sum(jnp.cov(estimate)))
+            if len(estimate) == 1:
+                return estimate[0]
+            else:
+                return np.mean(estimate) + self.lambda_ * np.sqrt(np.sum(np.cov(estimate)))
         else:
-            return jnp.sum(estimate)
-        
-    def optimize(self,env, model, type, max_iter=500, tol=None, seed=42):
+            return np.mean(estimate)
 
-        def _loss(theta):
-            if type == "normal" or type == "log_normal":
-                policy = ContinuousPolicy(theta, type=type,sigma=env.logging_scale,log_sigma=env.start_sigma, contextual_model=model ,random_seed=seed)
-            if type == "discrete":
+    def optimize(self, env, model, type, max_iter=1000, tol=1e-4,seed=42):
 
-                policy = DiscretePolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
+        initial_shape = self.policy.parameter.shape
+        initial_theta = self.policy.parameter.flatten()
+
+        def _loss(flattened_theta):
+            theta = flattened_theta.reshape(initial_shape)  # <-- reshape here!
+
+            if type in ["normal", "log_normal"]:
+                policy = ContinuousPolicy(
+                    theta, type=type, sigma=env.logging_scale,
+                    log_sigma=env.start_sigma, contextual_model=model, random_seed=seed
+                )
+            elif type == "discrete":
+                policy = DiscretePolicy(theta, contextual_model=model, random_seed=seed, epsilon=0)
             elif type == "multiclass":
-                policy=  MulticlassPolicy(theta, contextual_model=model ,random_seed=seed,epsilon=0)
-            return self.loss_function(
+                policy = MulticlassPolicy(theta, contextual_model=model, random_seed=seed, epsilon=0)
+
+            loss=    self.loss_function(
                 policy,
                 env.list_of_features,
                 env.list_of_targets,
@@ -96,24 +94,25 @@ class Estimator(object):
                 env.matrix_of_propensities,
                 env.list_of_losses,
             )
-
-
             
+            
+
+            return loss 
         
-        optimizer = jaxopt.ScipyMinimize(method='L-BFGS-B', fun=_loss, 
-                                         maxiter=max_iter, 
-                                         tol=tol)
-    
-        # Run the optimizer and capture the result
-        initial_param= self.policy.parameter.copy()
-        result = optimizer.run(initial_param)
-        parameter_opt = result.params
 
-        self.list_of_parameters.append(parameter_opt)
+        result = minimize(
+            fun=_loss,
+            x0=initial_theta,
+            method="L-BFGS-B",
+            options={"maxiter": max_iter, "disp": False},
+            tol=tol,bounds=[(-2, 2) for _ in range(len(initial_theta))],
+        )
 
-        fun_val = result.state.fun_val
-        
-        return parameter_opt, fun_val
-      
+        optimized_theta = result.x.reshape(initial_shape)  # Final reshape
 
 
+
+        self.list_of_parameters.append(optimized_theta)
+        fun_val = result.fun
+
+        return optimized_theta, fun_val

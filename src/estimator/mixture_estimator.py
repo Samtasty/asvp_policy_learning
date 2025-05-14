@@ -1,6 +1,6 @@
 import numpy as np
 import jax
-import jax.numpy as jnp
+
 from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
 
@@ -21,18 +21,25 @@ class MixtureEstimator(Estimator):
     """
     
     def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,
-                 kl_reg=0.01, kl_penalty=True):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
+                 kl_reg=0.01, kl_penalty=True,seed=42):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
         self.kl_reg = kl_reg
         self.kl_penalty = kl_penalty
 
-    def kl_divergence(self, p, q):
+    def kl_divergence(self, p, q,propensity_type):
+
         """Compute the KL divergence between two distributions p and q.
         
-        The KL divergence is defined as:
-            D_KL(p || q) = sum_i p_i * log(p_i / q_i)
+        D_KL(p || q) = sum_i p_i * log(p_i / q_i)
         """
-        return jnp.sum(p * jnp.log(p / q))
+
+        if propensity_type == "normal":
+
+            return np.mean(p * np.log(p / q),axis=0)
+        elif propensity_type == "logarithmic":
+            probs=np.exp(p)
+            return np.mean(probs * (p-q),axis=0)
+
     
     def loss_function(
         self,
@@ -73,7 +80,7 @@ class MixtureEstimator(Estimator):
         
         # Compute frequency of samples per round (as a proportion) and convert to JAX array
         total_samples = sum(list_len_samples)
-        freq_len_samples = jnp.array([a / total_samples for a in list_len_samples])
+        freq_len_samples = np.array([a / total_samples for a in list_len_samples])
         
         loss_per_round = []
         kl_per_round = []
@@ -93,15 +100,15 @@ class MixtureEstimator(Estimator):
             
             # If KL regularization is enabled, compute KL divergence between predictions and mixture
             if self.kl_penalty:
-                kl_div = self.kl_divergence(predictions, mixt_propens)
+                kl_div = self.kl_divergence(predictions, mixt_propens,policy.propensity_type)
                 kl_per_round.append(kl_div)
         
         # Concatenate losses from all rounds into a single estimate array
-        estimate = jnp.concatenate(loss_per_round)
+        estimate = np.concatenate(loss_per_round)
         
         if self.kl_penalty:
             # Convert the list of scalar KL divergences into a JAX array and sum them
-            kl_total = jnp.sum(jnp.array(kl_per_round))
-            return self.objective_function(estimate) + self.kl_reg * kl_total
+            kl_total = np.mean(np.array(kl_per_round))
+            return self.objective_function(estimate) +self.kl_reg * kl_total
         else:
             return self.objective_function(estimate)

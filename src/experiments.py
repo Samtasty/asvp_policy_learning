@@ -1,6 +1,7 @@
 import jax.numpy as jnp
 import numpy as np
 from scipy.stats import norm
+from scipy.optimize import minimize  # Add this import
 
 import os
 import sys
@@ -10,7 +11,6 @@ import ipdb
 # Get the current working directory
 base_dir = os.path.join(os.getcwd(), "../..")
 sys.path.append(base_dir)
-
 
 
 from policy.base_policy import Policy
@@ -75,7 +75,16 @@ def experiment(args):
 
     print(list_of_samples)
 
-    display_experiment(settings["seed"], env, settings["estimator"])
+    display_experiment(
+        settings["seed"],
+        env,
+        settings["estimator"],
+        settings["clipping_parameter"],
+        settings["variance_penalty"],
+        settings["lambda_"],
+        settings["kl_penalty"],
+        settings["kl_reg"],
+    )
 
     # %%
     # Model setting
@@ -108,6 +117,7 @@ def experiment(args):
         settings["variance_penalty"],
         kl_penalty=settings["kl_penalty"],
         kl_reg=settings["kl_reg"],
+        seed=settings["seed"],
     )
     loss_history = LossHistory(settings["estimator"])
 
@@ -123,7 +133,7 @@ def experiment(args):
         pi0, pistar = make_baselines_skylines(env.X_train, env.y_train)
         optimal_loss = env.online_evaluation_star(pistar)
 
-    elif settings["policy_type"] == "multiclass":   
+    elif settings["policy_type"] == "multiclass":
 
         pistar = LogisticRegression(
             C=1.0,
@@ -133,21 +143,23 @@ def experiment(args):
             random_state=42,
         )
 
-        pistar.fit(env.X_train,env.y_train)
+        pistar.fit(env.X_train, env.y_train)
         optimal_loss = env.online_evaluation_star(pistar)
 
     # %%
     # Logging data
     list_of_samples = assessing_list_samples(env, list_of_samples)
     for i, j in enumerate(list_of_samples):
+
         # sample data from the environment with the last policy
         env.update_round(j)
         cumulated_losses = np.sum(env.list_of_losses[-1])
+
         optimized_theta, loss_crm = estimator.optimize(
             env, model=contextual_model, type=settings["pdf_type"], seed=i
         )
 
-        optimized_theta_val = optimized_theta._value
+        optimized_theta_val = optimized_theta.copy()
 
         # create a new policy with the optimized theta
         estimator.policy.parameter = optimized_theta_val
@@ -165,27 +177,20 @@ def experiment(args):
 
         # for IS estimator, we need to add the behavior policy to the list of policies
         if settings["estimator"] == "is":
-            beha_policy = get_policy_from_type(settings["policy_type"])(
-                parameter=jnp.ones(env.param_dimension) * env.parameter_scale,
-                contextual_model=contextual_model,
-                random_seed=i,
-                type=settings["pdf_type"],
-                epsilon=settings["epsilon"],
-                sigma=env.logging_scale,
-                log_sigma=env.start_sigma,
-            )
-            # env.add_policy(beha_policy)
-
             env.add_policy(behavior_policy)
         else:
             env.add_policy(new_policy)
 
         online_loss = new_policy.online_evaluation(env)
-        loss_crm = loss_crm._value
+        loss_crm = loss_crm  # Use the optimized loss value
 
+        if np.isnan(loss_crm):
+
+            print(f"Warning: loss_crm is NaN at iteration {i}")
+            continue
         regret = online_loss - optimal_loss
         loss_history.update(
-            optimized_theta,
+            optimized_theta_val,
             online_loss,
             regret,
             loss_crm,
@@ -194,6 +199,7 @@ def experiment(args):
             0.0,
             j,
         )
+
         if settings["display"]:
 
             loss_history.show_last()
@@ -202,6 +208,28 @@ def experiment(args):
 
 
 if __name__ == "__main__":
+
+    env_name_list = [
+        "yeast",
+        "pricing",
+        "tmc2007",
+        "advertising",
+        "yeast",
+        "pricing",
+        "tmc2007",
+        "advertising",
+        "toy_env",
+        "scene",
+        "discrete_synthetic",
+        "synthetic_50_5",
+        "synthetic_20_5",
+        "synthetic_50_3",
+        "synthetic_20_3",
+        "iris",
+        "wine",
+        "breast_cancer",
+    ]
+
     parser = argparse.ArgumentParser(
         description="Run scripts for the evaluation of methods"
     )
@@ -223,7 +251,7 @@ if __name__ == "__main__":
         "--estimator",
         nargs="?",
         default="mis",
-        choices=["mis", "mixt", "is", "sis", "multi_mixt"],
+        choices=["mis", "mixt", "is", "sis", "multi_mixt", "r_mixt", "sr_mixt"],
         help="estimator type",
     )
     parser.add_argument(
@@ -274,7 +302,7 @@ if __name__ == "__main__":
         nargs="?",
         default="doubling",
         type=str,
-        choices=["doubling", "uniform", "gaussian"],
+        choices=["doubling", "uniform", "gaussian", "linear_split"],
         help="split type",
     )
     parser.add_argument("--seed", nargs="?", type=int, default=42, help="seed value")
@@ -282,16 +310,7 @@ if __name__ == "__main__":
         "--env_name",
         nargs="?",
         default="yeast",
-        choices=[
-            "yeast",
-            "pricing",
-            "tmc2007",
-            "advertising",
-            "toy_env",
-            "scene",
-            "discrete_synthetic",
-            "multiclass",
-        ],
+        choices=env_name_list,
         help="environment name",
     )
     parser.add_argument(
@@ -300,10 +319,8 @@ if __name__ == "__main__":
 
     parser.add_argument(
         "--kl_penalty",
-        nargs="?",
-        type=bool,
-        default=False,
-        help="KL penalty flag",
+        action="store_true",  # Use store_false to disable KL penalty
+        help="Disable KL penalty (default: True).",
     )
     parser.add_argument(
         "--kl_reg",

@@ -8,15 +8,48 @@ from sklearn.neural_network import MLPClassifier
 
 
 
-def display_experiment(random_seed, dataset, name):
-    print(
-        '***', 'EXPERIMENT', name,
-        'Random seed: %i' % random_seed,
-        'Dataset: %s' % dataset.name,
-        '***',
-        file=sys.stderr
-    )
-    
+def display_experiment(random_seed, dataset, name,clipping_parameter,variance_penalty,variance_reg,kl_penalty,kl_reg):
+
+    if variance_penalty:
+
+
+        print(
+            '***', 'EXPERIMENT', name,
+            'Random seed: %i' % random_seed,
+            'Dataset: %s' % dataset.name,
+            'Clipping parameter: %s' % clipping_parameter,
+            'Variance penalty: %s' % variance_penalty,
+            'Variance regularization: %s' % variance_reg,
+
+            '***',
+            file=sys.stderr
+        )
+    if kl_penalty: 
+
+        print(
+            '***', 'EXPERIMENT', name,
+            'Random seed: %i' % random_seed,
+            'Dataset: %s' % dataset.name,
+            'Clipping parameter: %s' % clipping_parameter,
+            'KL penalty: %s' % kl_penalty,
+            'KL regularization: %s' % kl_reg,
+
+            '***',
+            file=sys.stderr
+        )
+    elif not kl_penalty and not variance_penalty:
+        print(
+            '***', 'EXPERIMENT', name,
+            'Random seed: %i' % random_seed,
+            'Dataset: %s' % dataset.name,
+            'Clipping parameter: %s' % clipping_parameter,
+            'No penalty',
+            '***',
+            file=sys.stderr
+        )
+
+        
+        
 def get_logging_data(n_samples, dataset):
 
     actions, contexts, losses, propensities, potentials = dataset.sample_logged_data(n_samples)

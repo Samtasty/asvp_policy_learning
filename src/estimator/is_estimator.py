@@ -1,6 +1,4 @@
 import numpy as np
-import jax
-import jax.numpy as jnp
 
 from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
@@ -14,14 +12,24 @@ class ImportanceSamplingEstimator(Estimator):
     """
 
     def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4,
-                 variance_penalty=True, kl_reg=0.01, kl_penalty=True):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty)
+                 variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
         self.kl_reg = kl_reg
         self.kl_penalty = kl_penalty
 
-    def kl_divergence(self, p, q):
-        """Compute the KL divergence between two distributions p and q."""
-        return jnp.sum(p * jnp.log(p / q))
+    def kl_divergence(self, p, q,propensity_type):
+
+        """Compute the KL divergence between two distributions p and q.
+        
+        D_KL(p || q) = sum_i p_i * log(p_i / q_i)
+        """
+
+        if propensity_type == "normal":
+
+            return np.mean(p * np.log(p / q),axis=0)
+        elif propensity_type == "logarithmic":
+            probs=np.exp(p)
+            return np.mean(probs * (p-q),axis=0)
 
     def loss_function(
         self,
@@ -61,13 +69,13 @@ class ImportanceSamplingEstimator(Estimator):
             )
                         # Optionally, compute the KL divergence for this round
             if self.kl_penalty:
-                kl_div = self.kl_divergence(propensities, mis_propens)
+                kl_div = self.kl_divergence(propensities, mis_propens,policy.propensity_type)
                 kl_per_round.append(kl_div)
-        estimate = jnp.concatenate(loss_per_round)
+        estimate = np.concatenate(loss_per_round)
 
         # If KL regularization is enabled, add the weighted KL divergence to the objective
         if self.kl_penalty:
-            kl_total = jnp.sum(jnp.array(kl_per_round))
-            return self.objective_function(estimate) + self.kl_reg * kl_total
+            kl_total = np.mean(np.array(kl_per_round))
+            return self.objective_function(estimate) +self.kl_reg * kl_total
         else:
             return self.objective_function(estimate)

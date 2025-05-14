@@ -14,7 +14,7 @@ from sklearn.preprocessing import add_dummy_feature
 import os
 from src.utils.utils import make_baselines_skylines
 
-import jax.numpy as jnp
+import numpy as np
 
 #
 from environment.env_base import Environment
@@ -132,12 +132,12 @@ class yeast(Environment):
             zero_chosen = np.where(actions == 0)
             propensities = np.array(sampling_probas)
             propensities[zero_chosen] = 1 - sampling_probas[zero_chosen]
-            log_propensities = jnp.log(propensities).sum(axis=1)
+            log_propensities = np.log(propensities).sum(axis=1)
 
             if self.propensity_type == "logarithmic":
                 return log_propensities
             else:
-                propensities = jnp.exp(log_propensities)
+                propensities = np.exp(log_propensities)
                 return propensities
 
         def get_actions_and_propensities(self, features, targets):
@@ -158,12 +158,12 @@ class yeast(Environment):
             zero_chosen = np.where(actions == 0)
             propensities = np.array(probas)
             propensities[zero_chosen] = 1 - probas[zero_chosen]
-            log_propensities = jnp.log(propensities).sum(axis=1)
+            log_propensities = np.log(propensities).sum(axis=1)
 
             if self.propensity_type == "logarithmic":
                 return actions, log_propensities
             else:
-                propensities = jnp.exp(log_propensities)
+                propensities = np.exp(log_propensities)
 
             
 

@@ -71,6 +71,7 @@ class Multiclass(Environment):
 
 
     def sample_contexts_targets(self, n_samples):
+
         b = min(self.start + n_samples, self.n_samples)
 
         X = self.X_train[self.start : b]
@@ -133,6 +134,7 @@ class Multiclass(Environment):
             """
             # Implement the logic to select an action based on the state
             n= features.shape[0]
+
             propensities_array = self.pi0.predict_proba(features)
 
             propensities=propensities_array[list(range(n)), actions]
@@ -188,9 +190,9 @@ def make_pi0(X, y,subset_size):
     """
     n = X.shape[0]
     n_0=int(n*subset_size)
-    subset=np.random.choice(n, n_0, replace=False,)
-    X_subset=X[subset]
-    y_subset=y[subset]
+    
+    X_subset=X[-n_0:,:]
+    y_subset=y[-n_0:]
     pi0 = LogisticRegression(
         C=1.0,
         penalty="l2",
