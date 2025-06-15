@@ -209,17 +209,24 @@ class SequentialMixtureEstimator(Estimator):
             random_subset_list[0, :1] = num_mixture_samples
         else:
             # Handle the multi-round case
-            for j in reversed(range(1, len(list_len_samples))):
+            for j in reversed(range(len(list_len_samples))):
+        
                 freq_len_samples = make_frequency_list(list_len_samples[:j+1])
                 find_proper_N_value = self.find_proper_N(available_samples[:j+1], freq_len_samples)
                 num_mixture_samples = rng.multinomial(find_proper_N_value, freq_len_samples)
-                random_subset_list[j-1, :j+1] = num_mixture_samples
+                
+                # Check if the last element is 0
+                random_subset_list[j, :j+1] = num_mixture_samples
                 available_samples = available_samples[:-1] - num_mixture_samples[:-1]
         index_subset=[]
+        print('randrom subst',random_subset_list)
         for j in range(len(list_len_samples)):
+            print('random_subset_list',random_subset_list[j,j:])
             m=random_subset_list[j:,j]
             c=np.arange(list_len_samples[j])
+            print('subset',split_array_into_subsets(c, m, rng_seed=seed))
             index_subset.append(split_array_into_subsets(c, m, rng_seed=seed))
+
 
 
 
