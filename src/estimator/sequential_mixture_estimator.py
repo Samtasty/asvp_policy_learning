@@ -113,71 +113,99 @@ class SequentialMixtureEstimator(Estimator):
 
         1) Draw a mixture batch of size `num_mixture_samples` from history.
         2) Compute new propensities under `policy`.
-        3) Form weights = new_prop / logged_mixture_prop.
+        3) Form weights = new prop / logged_mixture_prop.
         4) Compute weighted loss = weights * observed_losses (lookup from losses_list).
         5) Optionally add KL penalty between new and mixture propensities.
         """
         # 1) sample mixture history
         # Number of samples for each round
         list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
-
-        # Compute frequency of samples per round (as a proportion) and convert to JAX array
         total_samples = sum(list_len_samples)
         freq_len_samples = np.array([a / total_samples for a in list_len_samples])
 
-
-
         loss_per_round = []
         kl_per_round = []
+
+        # Iterate over each historical round i
         for i, n_samples in enumerate(list_len_samples):
             predictions = policy.get_propensity(
-                    actions_list[i], features_list[i], targets_list[i]
-                )
-            for j in range(i, len(list_len_samples)):
-
-            # for each policy get a random subset of sample indices
-            # if samples_per_mixture[i] > n_samples:
-            #     ipdb.set_trace()
-            
-
-            # Get the policy's predicted propensities for the current round
-
-                predictions_subset = predictions[random_subset_list[i][j]]
-                # Compute the mixture of logged propensities: logged_propensities_matrix[i, :n_samples, :]
-                # is assumed to have shape (n_samples, num_rounds) and is multiplied (dot-product)
-                # with the frequency vector (shape: (num_rounds,))
-
-            
-                mixt_propens_subset = (
-                    logged_propensities_matrix[i, random_subset_list[i][j], :j+1] @ make_frequency_list(list_len_samples[:j+1])
-                )
-
-                # Compute the weighted loss for the current round
-                round_loss = losses_list[i][random_subset_list[i][j]] * self.transform_weights(
-                    predictions_subset, mixt_propens_subset, policy.propensity_type
-                )
-                loss_per_round.append(round_loss)
-                
-            mixt_propens = (
-                    logged_propensities_matrix[i, :n_samples, :] @ freq_len_samples
+                actions_list[i], features_list[i], targets_list[i]
             )
-            
-                # If KL regularization is enabled, compute KL divergence between predictions and mixture
+
+            # handle two possible shapes for random_subset_list:
+            # - simple case: random_subset_list[i] is a 1D array of indices (RandomMixtureEstimator)
+            # - sequential case: random_subset_list[i] is a list/array of subsets for mixtures j>=i
+            is_sequential_structure = (
+                isinstance(random_subset_list[i], (list, tuple, np.ndarray))
+                and len(random_subset_list) == len(list_len_samples)
+                and hasattr(random_subset_list[i], "__len__")
+                and len(random_subset_list[i]) >= 1
+                and (len(random_subset_list[i]) == (len(list_len_samples) - i) or isinstance(random_subset_list[i][0], np.ndarray))
+            )
+
+            if is_sequential_structure and len(random_subset_list[i]) == (len(list_len_samples) - i):
+                # nested/sequential subsets: random_subset_list[i][k] corresponds to mixture j = i + k
+                for k, subset in enumerate(random_subset_list[i]):
+                    j = i + k
+                    if subset is None or len(subset) == 0:
+                        continue
+                    predictions_subset = predictions[subset]
+                    mixt_propens_subset = (
+                        logged_propensities_matrix[i, subset, : j + 1] @ make_frequency_list(list_len_samples[: j + 1])
+                    )
+                    round_loss = losses_list[i][subset] * self.transform_weights(
+                        predictions_subset, mixt_propens_subset, policy.propensity_type
+                    )
+                    loss_per_round.append(round_loss)
+            else:
+                # simple case: random_subset_list[i] is an index array for round i
+                subset = np.asarray(random_subset_list[i])
+                if subset.size > 0:
+                    predictions_subset = predictions[subset]
+                    mixt_propens_subset = (
+                        logged_propensities_matrix[i, subset, :] @ freq_len_samples
+                    )
+                    round_loss = losses_list[i][subset] * self.transform_weights(
+                        predictions_subset, mixt_propens_subset, policy.propensity_type
+                    )
+                    loss_per_round.append(round_loss)
+
+            # compute mixture propensities for KL (over full round)
+            mixt_propens = (
+                logged_propensities_matrix[i, :n_samples, :] @ freq_len_samples
+            )
             if self.kl_penalty:
                 kl_div = self.kl_divergence(
                     predictions, mixt_propens, policy.propensity_type
                 )
                 kl_per_round.append(kl_div)
 
-            # Concatenate losses from all rounds into a single estimate array
-            estimate = np.concatenate(loss_per_round)
+        # after collecting all round losses, flatten and return
+        if len(loss_per_round) == 0:
+            # defensive: nothing sampled -> return large penalty
+            return float(np.inf)
 
-            if self.kl_penalty:
-                # Convert the list of scalar KL divergences into a JAX array and sum them
-                kl_total = np.mean(np.array(kl_per_round))
-                return self.objective_function(estimate) + self.kl_reg * kl_total
-            else:
-                return self.objective_function(estimate)
+        # concatenate (each element may be 1D arrays)
+        try:
+            estimate = np.concatenate([np.ravel(x) for x in loss_per_round])
+        except Exception:
+            # fallback: attempt to flatten nested lists
+            flattened = []
+            for x in loss_per_round:
+                flattened.extend(np.ravel(x).tolist())
+            estimate = np.array(flattened)
+
+        # check for NaNs
+        if np.isnan(estimate).any():
+            # make it explicit for debugging
+            ipdb.set_trace()
+            raise ValueError("NaN detected in estimate in SequentialMixtureEstimator.loss_function")
+
+        if self.kl_penalty and len(kl_per_round) > 0:
+            kl_total = np.mean(np.array(kl_per_round))
+            return float(self.objective_function(estimate) + self.kl_reg * kl_total)
+        else:
+            return float(self.objective_function(estimate))
 
     def optimize(self, env, model, type, max_iter=1000, tol=1e-4, seed=42):
 
@@ -210,7 +238,7 @@ class SequentialMixtureEstimator(Estimator):
         else:
             # Handle the multi-round case
             for j in reversed(range(len(list_len_samples))):
-        
+                
                 freq_len_samples = make_frequency_list(list_len_samples[:j+1])
                 find_proper_N_value = self.find_proper_N(available_samples[:j+1], freq_len_samples)
                 num_mixture_samples = rng.multinomial(find_proper_N_value, freq_len_samples)
@@ -219,12 +247,11 @@ class SequentialMixtureEstimator(Estimator):
                 random_subset_list[j, :j+1] = num_mixture_samples
                 available_samples = available_samples[:-1] - num_mixture_samples[:-1]
         index_subset=[]
-        print('randrom subst',random_subset_list)
+    
         for j in range(len(list_len_samples)):
-            print('random_subset_list',random_subset_list[j,j:])
+            
             m=random_subset_list[j:,j]
             c=np.arange(list_len_samples[j])
-            print('subset',split_array_into_subsets(c, m, rng_seed=seed))
             index_subset.append(split_array_into_subsets(c, m, rng_seed=seed))
 
 
@@ -314,4 +341,3 @@ def split_array_into_subsets(arr, subset_sizes, rng_seed=42):
         start = end
 
     return subsets
-

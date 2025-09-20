@@ -64,7 +64,10 @@ class Estimator(object):
             if len(estimate) == 1:
                 return estimate[0]
             else:
-                return np.mean(estimate) + self.lambda_ * np.sqrt(np.sum(np.cov(estimate)))
+                a=np.mean(estimate)
+                b=np.mean(estimate**2)
+                return np.mean(estimate) + self.lambda_ * np.sqrt(b - a**2)
+
         else:
             return np.mean(estimate)
 

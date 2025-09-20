@@ -135,9 +135,7 @@ class RandomMixtureEstimator(Estimator):
             # is assumed to have shape (n_samples, num_rounds) and is multiplied (dot-product)
             # with the frequency vector (shape: (num_rounds,))
 
-            mixt_propens = (
-                logged_propensities_matrix[i, :n_samples, :] @ freq_len_samples
-            )
+
             mixt_propens_subset = (
                 logged_propensities_matrix[i, random_subset_list[i], :] @ freq_len_samples
             )
@@ -149,6 +147,9 @@ class RandomMixtureEstimator(Estimator):
             loss_per_round.append(round_loss)
 
             # If KL regularization is enabled, compute KL divergence between predictions and mixture
+            mixt_propens = (
+                logged_propensities_matrix[i, :n_samples, :] @ freq_len_samples
+            )
             if self.kl_penalty:
                 kl_div = self.kl_divergence(
                     predictions, mixt_propens, policy.propensity_type
@@ -197,7 +198,7 @@ class RandomMixtureEstimator(Estimator):
                 a, min(num_samples_i,a), replace=False
             )
             random_subset_list.append(idx_subset)
-
+#%%
 
         def _loss(flattened_theta):
             theta = flattened_theta.reshape(initial_shape)
@@ -246,3 +247,5 @@ class RandomMixtureEstimator(Estimator):
 
         return optimized_theta, fun_val
 
+
+# %%

@@ -184,5 +184,5 @@ if __name__ == "__main__":
     df.to_latex(os.path.join("dataframes", tex_fname), index=False, column_format="r", escape=False)
 
     print("-"*80)
-    print(df)
+    print(df.drop(columns=['Baseline','Skyline']))
     print("-"*80)
