@@ -3,7 +3,6 @@ import numpy as np
 
 from estimator.base_estimator import Estimator
 from policy.base_policy import Policy
-import ipdb
 
 
 class MultipleImportanceSamplingEstimator(Estimator):
@@ -13,8 +12,8 @@ class MultipleImportanceSamplingEstimator(Estimator):
         BaseEstimator (object): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42, adaptive_clipping=False):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed, adaptive_clipping=adaptive_clipping)
         self.kl_penalty = kl_penalty  # Ensure this is set correctly
         self.kl_reg = kl_reg  # Ensure this is set correctly
 
@@ -56,6 +55,11 @@ class MultipleImportanceSamplingEstimator(Estimator):
         """
         list_len_samples = [len(features_list[i]) for i in range(len(features_list))]
         
+        if self.adaptive_clipping:
+            total_samples = sum(list_len_samples)
+            if total_samples > 0:
+                self.clipping_parameter = 1.0 / total_samples
+
         loss_per_round = []
         kl_per_round = []
         for i, j in enumerate(list_len_samples):
@@ -64,11 +68,11 @@ class MultipleImportanceSamplingEstimator(Estimator):
             )
 
             if np.isnan(propensities).any():
-                ipdb.set_trace()
+                
                 print(f"Warning: propensities is NaN at iteration {len(list_len_samples)}")
             mis_propens = logged_propensities_matrix[i, :j, i]
             if np.isnan(mis_propens).any():
-                ipdb.set_trace()
+                
                 print(f"Warning: propensities is NaN at iteration {len(list_len_samples)}")
             loss_per_round.append(
                 losses_list[i]*self.transform_weights(propensities, mis_propens,policy.propensity_type )

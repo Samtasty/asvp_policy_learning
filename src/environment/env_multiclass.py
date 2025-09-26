@@ -12,7 +12,6 @@ from sklearn.preprocessing import MinMaxScaler
 from sklearn.linear_model import LogisticRegression, RidgeCV
 from sklearn.datasets import make_classification,load_iris,load_wine,load_breast_cancer
 
-import ipdb
 
 # Get the current working directory
 base_dir = os.path.join(os.getcwd(), "../..")
@@ -121,7 +120,7 @@ class Multiclass(Environment):
             self.rng = np.random.RandomState(random_seed)
             self.pi0 = make_pi0(
                 env.X_train,
-                env.y_train,subset_size=0.2)
+                env.y_train,subset_size=0.1)
             
             self.propensity_type = 'normal'
 
@@ -191,8 +190,8 @@ def make_pi0(X, y,subset_size):
     n = X.shape[0]
     n_0=int(n*subset_size)
     
-    X_subset=X[-n_0:,:]
-    y_subset=y[-n_0:]
+    X_subset=X[:n_0,:]
+    y_subset=y[:n_0]
     pi0 = LogisticRegression(
         C=1.0,
         penalty="l2",
@@ -242,14 +241,38 @@ def load_dataset(
         X = data.data
         y = data.target 
 
-    elif dataset_name.startswith("synthetic_"):
+    if dataset_name.startswith("synthetic_"):
     
     
-        # Assuming dataset_name is in the format 'synthetic_a_b'
+        # Assuming dataset_name is in the format 'synthetic_n_features_n_classes_n_informative_flip_y_class_sep'
         print('datsaset_name',dataset_name)
-        a,b=tuple(map(int, dataset_name.split('_')[1:]))
+        parts = dataset_name.split('_')[1:]
         
+        # Default values
+        flip_y = 0.01  # Default noise
+        class_sep = 1.0 # Default separation
 
-        X, y = make_classification(n_samples=10000, n_features=a, n_classes=b,n_informative=4, random_state=seed)
+        if len(parts) < 3:
+            raise ValueError("Synthetic dataset name must have at least 3 parts: n_features, n_classes, n_informative")
+        
+        n_features = int(parts[0])
+        n_classes = int(parts[1])
+        n_informative = int(parts[2])
+        
+        if len(parts) > 3:
+            flip_y = float(parts[3])
+        if len(parts) > 4:
+            class_sep = float(parts[4])
+
+        X, y = make_classification(
+            n_samples=10000, 
+            n_features=n_features, 
+            n_classes=n_classes,
+            n_informative=n_informative, 
+            flip_y=flip_y,
+            class_sep=class_sep,
+            random_state=seed,
+            n_redundant=0
+        )
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=seed)
     return X_train, y_train, X_test, y_test

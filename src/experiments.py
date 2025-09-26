@@ -6,7 +6,7 @@ from scipy.optimize import minimize  # Add this import
 import os
 import sys
 import csv
-import ipdb
+
 
 # Get the current working directory
 base_dir = os.path.join(os.getcwd(), "../..")
@@ -61,6 +61,7 @@ def experiment(args):
         "kl_reg": args.kl_reg,
         "env_name": args.env_name,
         "display": args.display,
+        "adaptive_clipping": args.adaptive_clipping,
     }
     verify_settings(settings)
 
@@ -118,6 +119,7 @@ def experiment(args):
         kl_penalty=settings["kl_penalty"],
         kl_reg=settings["kl_reg"],
         seed=settings["seed"],
+        adaptive_clipping=settings["adaptive_clipping"],
     )
     loss_history = LossHistory(settings["estimator"])
 
@@ -310,11 +312,22 @@ if __name__ == "__main__":
         "--env_name",
         nargs="?",
         default="yeast",
-        choices=env_name_list,
         help="environment name",
     )
     parser.add_argument(
         "--display", nargs="?", type=bool, default=False, help="display flag"
+    )
+
+    parser.add_argument(
+        "--adaptive_clipping",
+        action="store_true",
+        help="Enable adaptive clipping based on total sample size.",
+    )
+
+    parser.add_argument(
+        "--adaptive_lambda",
+        action="store_true",
+        help="Enable adaptive lambda based on the number of rounds.",
     )
 
     parser.add_argument(

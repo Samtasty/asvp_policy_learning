@@ -18,7 +18,7 @@ class Estimator(object):
         object (class): Base class for all estimators
     """
 
-    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,seed=42):
+    def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4, variance_penalty=True,seed=42, adaptive_clipping=False, adaptive_lambda=False):
         """Initializes the Estimator.
 
         Parameters
@@ -37,6 +37,8 @@ class Estimator(object):
         self.list_of_parameters = []
         self.lambda_ = lambda_
         self.variance_penalty = variance_penalty  # Regular ERM or CRM
+        self.adaptive_clipping = adaptive_clipping
+        self.adaptive_lambda= adaptive_lambda
 
     @abstractmethod
     def loss_function(self, policy, features, targets, actions, propensities, losses):
@@ -66,12 +68,24 @@ class Estimator(object):
             else:
                 a=np.mean(estimate)
                 b=np.mean(estimate**2)
-                return np.mean(estimate) + self.lambda_ * np.sqrt(b - a**2)
+                return np.mean(estimate) + self.lambda_ * np.sqrt(b - a**2)/np.sqrt(len(estimate))
 
         else:
             return np.mean(estimate)
 
     def optimize(self, env, model, type, max_iter=1000, tol=1e-4,seed=42):
+
+        if self.adaptive_clipping:
+            list_len_samples = [len(features) for features in env.list_of_features]
+            total_samples = sum(list_len_samples)
+            if total_samples > 0:
+                self.clipping_parameter = 1.0 / total_samples
+        if self.adaptive_lambda:
+            list_len_samples = [len(features) for features in env.list_of_features]
+            nb_rounds=len(list_len_samples)
+            if nb_rounds>0:
+                self.lambda_=1/np.sqrt(nb_rounds)
+
 
         initial_shape = self.policy.parameter.shape
         initial_theta = self.policy.parameter.flatten()

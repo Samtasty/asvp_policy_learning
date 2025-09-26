@@ -126,6 +126,12 @@ def main():
     # Add explicit kl_reg and lambda_ args to avoid missing attributes in experiment
     parser.add_argument("--kl_reg", type=float, default=0.0, help="KL regularization value for experiments")
     parser.add_argument("--lambda_", type=float, default=0.0, help="Variance penalty lambda for experiments")
+    parser.add_argument(
+        "--adaptive_clipping",
+        action="store_true",
+        help="Enable adaptive clipping based on total sample size.",
+    )
+    parser.add_argument("--adaptive_lambda",action="store_true", help="adapt lambda with heuristic")
     args = parser.parse_args()
 
     # Parse grid values and parameter name
@@ -236,12 +242,71 @@ def main():
             plt.show()
         plt.close()
 
-    # Save to CSV
-    out_dir = os.path.join("results", args.grid_type)
-    ensure_dir(out_dir)
+# Save to CSV
+    out_dir_csv = os.path.join("results", args.grid_type)
+    ensure_dir(out_dir_csv)
     df = pd.DataFrame(results)
-    df.to_csv(os.path.join(out_dir, f"loss_{args.grid_type}_{args.policy_type}.csv"), index=False)
-    print(f"Saved CSV to {out_dir}")
+    csv_filename = os.path.join(out_dir_csv, f"loss_{args.grid_type}_{args.policy_type}.csv")
+    df.to_csv(csv_filename, index=False)
+    print(f"Saved raw CSV to {csv_filename}")
+
+    # --- NEW: Generate Summary Table ---
+    print("\nGenerating summary table with best hyperparameters...")
+    summary_results = []
+    # Find the last rollout number for each dataset
+    last_rollouts = df.groupby('Dataset')['Rollout'].max().to_dict()
+
+    for dataset in datasets:
+        df_dataset = df[df['Dataset'] == dataset]
+        # Filter for results from the final rollout
+        final_df = df_dataset[df_dataset['Rollout'] == last_rollouts[dataset]]
+        
+        # Find the best hyperparameter value for each estimator
+        best_params = final_df.loc[final_df.groupby('Estimator')['Loss'].idxmin()]
+
+        for _, row in best_params.iterrows():
+            estimator = row['Estimator']
+            best_val = row[param_name]
+            
+            # Re-run the experiment with the best parameter to get the final std dev
+            # (This is necessary because the main loop doesn't store all std devs)
+            print(f"Fetching final stats for {dataset}/{estimator} with {param_name}={best_val}...")
+            mean_losses, std_losses, base_perf, base_std, sky_perf, sky_std = \
+                run_grid_experiment(estimator, dataset, args, param_name, best_val)
+            
+            final_mean_loss = mean_losses[-1]
+            final_std_loss = std_losses[-1]
+
+            summary_results.append({
+                'Dataset': dataset,
+                'Estimator': estimator,
+                f'Best {param_name}': best_val,
+                'Performance': f"${final_mean_loss:.3f} \pm {final_std_loss:.3f}$"
+            })
+
+    # Create and save the LaTeX table
+    summary_df = pd.DataFrame(summary_results)
+    if not summary_df.empty:
+        # Pivot the table to have estimators as columns
+        pivot_df = summary_df.pivot(index='Dataset', columns='Estimator', values='Performance')
+        
+        # Add baseline and skyline (re-running one last time to get it)
+        # Note: This is slightly inefficient but ensures we have the stats
+        _, _, base_perf, base_std, sky_perf, sky_std = run_grid_experiment(estimators[0], datasets[0], args, param_name, grid_vals[0])
+        pivot_df['Baseline'] = f"${base_perf:.3f} \pm {base_std:.3f}$"
+        pivot_df['Skyline'] = f"${sky_perf:.3f} \pm {sky_std:.3f}$"
+        
+        # Reorder columns for clarity
+        cols = ['Baseline'] + [est for est in estimators if est in pivot_df.columns] + ['Skyline']
+        pivot_df = pivot_df[cols]
+
+        out_dir_tex = os.path.join("tables", args.grid_type)
+        ensure_dir(out_dir_tex)
+        tex_filename = os.path.join(out_dir_tex, f"summary_{args.grid_type}_{args.policy_type}.tex")
+        
+        pivot_df.to_latex(tex_filename, escape=False, column_format='l' + 'c'*len(pivot_df.columns))
+        print(f"Saved summary LaTeX table to {tex_filename}")
+
 
 if __name__ == "__main__":
     main()

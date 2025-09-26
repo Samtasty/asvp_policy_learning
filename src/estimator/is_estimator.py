@@ -12,8 +12,8 @@ class ImportanceSamplingEstimator(Estimator):
     """
 
     def __init__(self, policy, clipping_parameter=1e-6, lambda_=1e-4,
-                 variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42):
-        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed)
+                 variance_penalty=True, kl_reg=0.01, kl_penalty=True,seed=42,adaptive_clipping=False):
+        super().__init__(policy, clipping_parameter, lambda_, variance_penalty,seed=seed, adaptive_clipping=adaptive_clipping)
         self.kl_reg = kl_reg
         self.kl_penalty = kl_penalty
 

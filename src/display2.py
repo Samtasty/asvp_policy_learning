@@ -114,12 +114,7 @@ if __name__ == "__main__":
                         choices=["is","sis","mis","mixt","multi_mixt","r_mixt","sr_mixt"],
                         help="Which estimators to run; if omitted, all will be tested")
     parser.add_argument("--datasets", nargs='+', default=None,
-                        choices=[
-                            "synthetic_50_5","synthetic_20_5","synthetic_50_3","synthetic_20_3",
-                            "iris","wine","breast_cancer",
-                            "yeast","pricing","tmc2007","advertising",
-                            "toy_env","scene","discrete_synthetic"
-                        ], help="Which datasets to run; if omitted, defaults based on policy_type")
+                         help="Which datasets to run; if omitted, defaults based on policy_type")
     parser.add_argument("--contextual_modelling", default="linear",
                         choices=["linear","polynomial"], help="contextual modelling type")
     parser.add_argument("--data", default="geometrical",
@@ -134,6 +129,18 @@ if __name__ == "__main__":
         "--lambda_", type=float, default=1e-4,
         help="Lambda value for experiments (default: 1e-4)"
     )
+    parser.add_argument(
+        "--adaptive_clipping",
+        action="store_true",
+        help="Enable adaptive clipping based on total sample size.",
+    )
+
+    parser.add_argument(
+        "--adaptive_lambda",
+        action="store_true",
+        help="Enable adaptive lambda based on the number of rounds.",
+    )
+
     parser.add_argument("--variance_penalty", action="store_true",
                         help="Enable variance penalty (default: False)")
     parser.add_argument("--split", default="doubling",

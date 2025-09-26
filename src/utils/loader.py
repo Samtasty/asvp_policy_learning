@@ -1,11 +1,7 @@
-from environment.env_advertising import Advertising
-from environment.env_pricing import Pricing
-from environment.env_tmc2007 import tmc2007
-from environment.env_yeast import yeast
-from environment.env_toy import ToyEnvironment
-from environment.env_scene import scene
-from environment.env_discrete_synthetic import discrete_synthetic
+
 from environment.env_multiclass import Multiclass
+from environment.continuous_envs import CONTINUOUS_ENV_REGISTRY
+from environment.discrete_envs import DISCRETE_ENV_REGISTRY
 
 from estimator.is_estimator import ImportanceSamplingEstimator
 from estimator.mis_estimator import MultipleImportanceSamplingEstimator
@@ -29,26 +25,25 @@ from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 from sklearn.preprocessing import add_dummy_feature
 
 
-env_dico = {
-    "advertising": Advertising,
-    "pricing": Pricing,
-    "tmc2007": tmc2007,
-    "yeast": yeast,
-    "toy_env": ToyEnvironment,
-    "scene": scene,
-    "discrete_synthetic": discrete_synthetic,
-    "synthetic_20_5": Multiclass,
-    "synthetic_50_5": Multiclass,
-    "synthetic_20_3": Multiclass,
-    "synthetic_50_3": Multiclass,
-    "iris": Multiclass,
-    "wine": Multiclass,
-    "breast_cancer": Multiclass,
-}
+env_dico = {}
+env_dico.update(CONTINUOUS_ENV_REGISTRY)
+env_dico.update(DISCRETE_ENV_REGISTRY)
 
+# Manually add the datasets that are handled by the generic Multiclass class
+for name in ["iris", "wine", "breast_cancer"]:
+    env_dico[name] = Multiclass
 
 def get_env_by_name(name, random_seed=42):
+    # If the name follows the synthetic pattern, it will be handled by the Multiclass class
+    if name.startswith("synthetic_"):
+        return Multiclass(name=name, random_seed=random_seed)
+    
+    # Otherwise, look it up in the dynamically built dictionary.
+    if name not in env_dico:
+        raise ValueError(f"Environment '{name}' not found. Check registries and spelling.")
+    
     return env_dico[name](name=name, random_seed=random_seed)
+
 
 
 def uniform_split(total_samples, M, n_0):
@@ -107,53 +102,48 @@ def find_max_x(y, M):
         x += 1
     return x
 
-
 def split_method(method, total_samples, M, n_0, dataset):
-    if dataset.name in [
-        "tmc2007",
-        "yeast",
-        "scene",
-        "discrete_synthetic",
-        "synthetic_50_5",
-        "synthetic_20_5",
-        "synthetic_50_3",
-        "synthetic_20_3",
-        "iris",
-        "wine",
-        "breast_cancer",
-    ]:
-        if method == "uniform":
-            return uniform_split(dataset.n_samples, M, n_0)
+    """
+    Determines the number of samples for each of the M rollouts.
+    """
+    # Use the dataset's internal sample count if it exists, otherwise use the total_samples from args.
+    samples_to_split = getattr(dataset, 'n_samples', total_samples)
 
-        elif method == "gaussian":
-            return gaussian_split(dataset.n_samples, M, n_0)
-        elif method == "doubling":
-            x = find_max_x(dataset.n_samples, M)
-            samples = [dataset.n_samples]
-            for _ in range(M):
-                samples += [int(samples[-1] / 2)]
-            m = sorted([_ for _ in samples if _ > x])
-            return np.r_[m[0], np.array(m[1:]) - np.array(m[:-1])]
-
-        elif method == "linear_split":
-            return linear_split(dataset.n_samples, M, n_0)
-
-        else:
-            raise ValueError("Unknown split method")
-
+    if method == "uniform":
+        list_samples = uniform_split(samples_to_split, M, n_0)
+    elif method == "gaussian":
+        list_samples = gaussian_split(samples_to_split, M, n_0)
+    elif method == "doubling":
+        # Use the standard doubling split for all cases.
+        list_samples = doubling_split(samples_to_split, M, n_0)
+    elif method == "linear_split":
+        list_samples = linear_split(samples_to_split, M, n_0)
     else:
+        raise ValueError(f"Unknown split method: '{method}'")
 
-        if method == "uniform":
-            return uniform_split(total_samples, M, n_0)
-        elif method == "gaussian":
-            return gaussian_split(total_samples, M, n_0)
-        elif method == "doubling":
-            return doubling_split(total_samples, M, n_0)
-        elif method == "linear_split":
-            return linear_split(total_samples, M, n_0)
+    # --- CRITICAL FIX ---
+    # Ensure the total samples requested does not exceed the available data.
+    # If it does, truncate the list and adjust the last element.
+    if sum(list_samples) > samples_to_split:
+        cumulative_sum = np.cumsum(list_samples)
+        # Find the first rollout that would exceed the dataset size
+        cut_off_index = np.where(cumulative_sum > samples_to_split)[0][0]
+        
+        # Truncate the list of samples at that point
+        list_samples = list_samples[:cut_off_index + 1]
+        
+        # Adjust the last element to only take the remaining data
+        if cut_off_index > 0:
+            remaining_samples = samples_to_split - cumulative_sum[cut_off_index - 1]
+            list_samples[-1] = remaining_samples
         else:
-            raise ValueError("Unknown split method")
+            list_samples[-1] = samples_to_split
+        
+        # If the adjusted last batch is smaller than the previous one, drop it.
+        if len(list_samples) > 1 and list_samples[-1] < list_samples[-2]:
+            list_samples = list_samples[:-1]
 
+    return [s for s in list_samples if s > 0] # Ensure no zero-sample rollouts
 
 dic_estimator = {
     "mis": MultipleImportanceSamplingEstimator,
@@ -183,20 +173,40 @@ def get_policy_from_type(name):
 def verify_settings(settings):
     if settings["env_name"] in ["pricing", "advertising", "toy_env"]:
         if settings["policy_type"] != "continuous":
-            raise ValueError(
-                "For 'pricing' or 'advertising' environments, the policy type should always be 'continuous'."
+            print(
+                f"INFO: Environment '{settings['env_name']}' is a continuous environment. "
+                f"Overriding policy_type to 'continuous'."
             )
+            settings["policy_type"] = "continuous"
+
+    # If the environment is 'toy_env', we can allow 'discrete'
+
+    multiclass_envs = [
+        "synthetic_50_5",
+        "synthetic_20_5",
+        "synthetic_50_3",
+        "synthetic_20_3",
+        "iris",
+        "wine",
+        "breast_cancer",
+    ]
+
+    if settings["env_name"].startswith("synthetic_") or settings["env_name"] in multiclass_envs:
+        if settings["policy_type"] != "multiclass":
+            print(
+                f"INFO: Environment '{settings['env_name']}' is a multiclass environment. "
+                f"Overriding policy_type to 'multiclass'."
+            )
+            settings["policy_type"] = "multiclass"
+
 
     if settings["policy_type"] == "continuous":
-        if settings["pdf_type"] not in ["log_normal", "normal"]:
-            raise ValueError(
-                "For 'continuous' policy type, the pdf_type should always be either 'log_normal' or 'normal'."
-            )
+        settings["pdf_type"] = "normal"
+
     if settings["policy_type"] == "discrete":
         settings["pdf_type"] = "discrete"
     if settings["policy_type"] == "multiclass":
         settings["pdf_type"] = "multiclass"
-
 
 def assessing_list_samples(env, list_samples):
     if env.name == "pricing" or env.name == "advertising" or env.name == "toy_env":
